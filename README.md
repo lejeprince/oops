@@ -517,6 +517,7 @@ Thanks to everyone who has helped ([emoji key](https://allcontributors.org/docs/
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/NginxL"><img src="https://avatars.githubusercontent.com/u/8777777?v=4&size=80" width="80px" height="80px" alt="NginxL"/><br /><sub><b>NginxL</b></sub></a><br /><a href="https://github.com/ysb3996-blip/oops/commits?author=NginxL" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/MentalOfCrow"><img src="https://avatars.githubusercontent.com/u/145018989?v=4&size=80" width="80px" height="80px" alt="MentalOfCrow"/><br /><sub><b>MentalOfCrow</b></sub></a><br /><a href="https://github.com/ysb3996-blip/oops/commits?author=MentalOfCrow" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/victorhobdev"><img src="https://avatars.githubusercontent.com/u/214196026?v=4&size=80" width="80px" height="80px" alt="Victor Hugo Oliveira"/><br /><sub><b>Victor Hugo Oliveira</b></sub></a><br /><a href="https://github.com/ysb3996-blip/oops/commits?author=victorhobdev" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Moaz-Khur"><img src="https://avatars.githubusercontent.com/u/368934845?v=4&size=80" width="80px" height="80px" alt="Moaz"/><br /><sub><b>Moaz</b></sub></a><br /><a href="https://github.com/ysb3996-blip/oops/commits?author=Moaz-Khur" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
