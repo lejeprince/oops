@@ -111,6 +111,15 @@ class RecorderTest < Minitest::Test
     end
   end
 
+  def test_the_default_clock_also_waits_a_second_before_the_first_write
+    with_running_filter do |_filter, log, file|
+      filter = Oops::Recorder::OutputFilter.new(log: log, on_error: ->(m) { flunk m })
+      filter.feed("#{open_marker(1)}a\n")
+      2.times { filter.save_running }
+      refute File.exist?(file)
+    end
+  end
+
   def test_running_output_is_not_rewritten_without_new_output
     with_running_filter do |filter, _log, file|
       tick(filter, 0.0, "#{open_marker(1, 'vim')}a\n\e[?1049h")
