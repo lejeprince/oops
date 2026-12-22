@@ -102,6 +102,13 @@ module Oops
 
       attr_reader :env, :stdin, :stdout, :stderr
 
+      def help_only?(args) = args.size == 1 && %w[-h --help].include?(args.first)
+
+      def show_usage(usage)
+        stdout.puts usage
+        0
+      end
+
       def positive(value, name)
         raise UsageError, "#{name} must be a positive integer" unless value.match?(POSITIVE_INTEGER) && value.to_i >= 1
 
@@ -300,7 +307,10 @@ module Oops
       # recorder only obeys a marker that agrees with the flag file, so the
       # file changes first.
       def toggle(name, args)
-        raise UsageError, "usage: oops #{name}" unless args.empty?
+        usage = "usage: oops #{name}"
+        return show_usage(usage) if help_only?(args)
+
+        raise UsageError, usage unless args.empty?
 
         log = recording_log
         if name == "pause"
@@ -334,8 +344,11 @@ module Oops
       # "off" (this shell is not recorded, or its log is gone) exit 1 without a
       # message, so a prompt can call it.
       def status(args)
+        usage = "usage: oops status"
+        return show_usage(usage) if help_only?(args)
+
         unless args.empty?
-          stderr.puts "oops: usage: oops status"
+          stderr.puts "oops: #{usage}"
           return 2
         end
 
@@ -352,8 +365,11 @@ module Oops
       # --all, also empties this tab's log. --dry-run prints what would be
       # removed and deletes nothing. Logs of other open tabs are never touched.
       def clear(args)
+        usage = "usage: oops clear [--all] [--dry-run]"
+        return show_usage(usage) if help_only?(args)
+
         unknown = args - %w[--all --dry-run]
-        raise UsageError, "usage: oops clear [--all] [--dry-run]" unless unknown.empty? && args.uniq.size == args.size
+        raise UsageError, usage unless unknown.empty? && args.uniq.size == args.size
 
         log = recording_log if args.include?("--all")
         dry_run = args.include?("--dry-run")
@@ -377,7 +393,10 @@ module Oops
 
       # `oops doctor`: diagnostics on stdout; always exits 0.
       def doctor(args)
-        raise UsageError, "usage: oops doctor" unless args.empty?
+        usage = "usage: oops doctor"
+        return show_usage(usage) if help_only?(args)
+
+        raise UsageError, usage unless args.empty?
 
         config = Config.load(env: env)
         tty = Tty.name(stdin)
@@ -399,8 +418,11 @@ module Oops
       # `oops init zsh|bash|fish`: prints the snippet for `eval "$(oops init zsh)"`.
       def init(args)
         supported = ShellInit::SHELLS.join(", ")
+        usage = "usage: oops init <shell> (supported: #{supported})"
+        return show_usage(usage) if help_only?(args)
+
         if args.size != 1
-          stderr.puts "oops: usage: oops init <shell> (supported: #{supported})"
+          stderr.puts "oops: #{usage}"
           return 2
         end
         unless ShellInit::SHELLS.include?(args.first)

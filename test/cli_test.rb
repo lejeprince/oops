@@ -34,6 +34,36 @@ class CLITest < Minitest::Test
     assert_includes out.string, "--all-tabs"
   end
 
+  def test_subcommands_print_usage_and_exit_zero_for_help_flags
+    usages = {
+      %w[init] => "usage: oops init <shell> (supported: zsh, bash, fish)\n",
+      %w[doctor] => "usage: oops doctor\n",
+      %w[pause] => "usage: oops pause\n",
+      %w[resume] => "usage: oops resume\n",
+      %w[status] => "usage: oops status\n",
+      %w[clear] => "usage: oops clear [--all] [--dry-run]\n"
+    }
+    usages.each do |cmd, usage|
+      %w[-h --help].each do |flag|
+        out = StringIO.new
+        err = StringIO.new
+        status = Oops::CLI.run(cmd + [flag], stdout: out, stderr: err)
+        assert_equal 0, status, "#{cmd.first} #{flag}"
+        assert_equal usage, out.string
+        assert_empty err.string
+      end
+    end
+  end
+
+  def test_subcommand_help_flag_with_other_arguments_still_fails
+    out = StringIO.new
+    err = StringIO.new
+    status = Oops::CLI.run(%w[init --help bash], stdout: out, stderr: err)
+    assert_equal 2, status
+    assert_empty out.string
+    assert_equal "oops: usage: oops init <shell> (supported: zsh, bash, fish)\n", err.string
+  end
+
   def test_init_prints_snippet_with_absolute_bin
     out = StringIO.new
     status = Oops::CLI.run(%w[init zsh], stdout: out, stderr: StringIO.new)
