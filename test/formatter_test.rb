@@ -80,12 +80,25 @@ class FormatterTest < Minitest::Test
     b.ended_at = nil
     text = fmt.json([a, b])
     assert text.end_with?("]\n")
-    assert_equal [{ "command" => "export TOKEN=[secret]", "cwd" => "~/app", "exit" => 1,
+    assert_equal [{ "command" => "export TOKEN=[secret]", "cwd" => "~/app", "exit" => 1, "running" => false,
                     "started_at" => iso(1_761_912_185), "ended_at" => iso(1_761_912_190),
                     "output" => "~/app [secret]", "secrets_masked" => 2 },
-                  { "command" => "true", "cwd" => "/", "exit" => 0, "started_at" => nil, "ended_at" => nil,
+                  { "command" => "true", "cwd" => "/", "exit" => 0, "running" => false,
+                    "started_at" => nil, "ended_at" => nil,
                     "output" => "", "secrets_masked" => 0 }],
                  JSON.parse(text)
+  end
+
+  def test_a_running_command_is_marked_in_every_format
+    r = rec(cmd: "npm run dev", out: "ready\n", exit: nil)
+    r.started_at = 1_761_912_185
+    r.ended_at = nil
+    assert_equal "```\n$ npm run dev\nready\n(running)\n```\n", fmt.format([r]).text
+    assert_equal({ "exit" => nil, "running" => true, "started_at" => iso(1_761_912_185), "ended_at" => nil },
+                 JSON.parse(fmt.json([r])).first.slice("exit", "running", "started_at", "ended_at"))
+    r.output = "x\n" * 120
+    assert_includes fmt(github: true).format([r]).text,
+                    "<summary><code>$ npm run dev</code> — running, 120 lines</summary>"
   end
 
   def test_json_masks_directory_secrets_without_counting_them
@@ -205,10 +218,6 @@ class FormatterTest < Minitest::Test
     r = fmt.format([rec(cmd: "cd foo", out: "")])
     assert_equal "```\n$ cd foo\n```\n", r.text
     assert_equal 0, r.lines
-  end
-
-  def test_nil_exit_is_like_zero
-    assert_equal "```\n$ ls\na\n```\n", fmt.format([rec(cmd: "ls", out: "a\n", exit: nil)]).text
   end
 
   def test_fullscreen_record_is_plain

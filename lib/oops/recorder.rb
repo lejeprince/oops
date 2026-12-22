@@ -20,6 +20,60 @@ module Oops
     # repeats cannot spin the CPU.
     ERROR_BACKOFF = 0.05
 
+    # Saves the output of the command that is still running next to the log,
+    # for --all-tabs in other tabs: at most once per INTERVAL, only when there
+    # is something new, and never for a command shorter than INTERVAL.
+    #
+    # It is an extra. A failed write is not reported and only ends the saving
+    # for that command; the log and the relay do not notice.
+    class RunningOutput
+      INTERVAL = 1.0
+      # About 4,000 lines. The file is rewritten whole every time, so a larger
+      # cap costs disk writes for as long as a chatty command runs.
+      MAX_BYTES = 262_144
+
+      def initialize(log, parser, clock)
+        @log = log
+        @parser = parser
+        @clock = clock
+        reset
+      end
+
+      def save
+        *command, stored = @parser.progress
+        return drop if command.empty?
+
+        now = @clock.call
+        unless command == @command
+          drop
+          @command = command
+          @due = now + INTERVAL
+        end
+        return if @failed || stored == @stored || now < @due
+
+        @due = now + INTERVAL
+        @stored = stored
+        @written = true
+        @log.write_running(@parser.running(MAX_BYTES))
+      rescue StandardError
+        @failed = true
+      end
+
+      def drop
+        @log.remove_running if @written
+        reset
+      end
+
+      private
+
+      def reset
+        @command = nil
+        @stored = 0
+        @written = false
+        @failed = false
+      end
+    end
+
     # The shell could not be started on the new pty.
     class ChildStartError < StandardError; end
 
@@ -32,10 +86,12 @@ module Oops
     # before it prints the marker, while program output that merely contains
     # the marker cannot.
     class OutputFilter
-      def initialize(log:, on_error:, max_bytes: 1_048_576)
+      def initialize(log:, on_error:, max_bytes: 1_048_576,
+                     clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
         @log = log
         @on_error = on_error
         @parser = StreamParser.new(max_bytes: max_bytes, pause_gate: pause_gate(log)) { |record| store(record) }
+        @running = RunningOutput.new(log, @parser, clock)
         @broken = false
       end
 
@@ -57,6 +113,16 @@ module Oops
       rescue StandardError => e
         parser_failed(e)
         "".b
+      end
+
+      # Called on every turn of the relay loop, which also wakes up when the
+      # shell is silent, so the last output before a silence is saved too.
+      def save_running
+        @running.save if @log
+      end
+
+      def drop_running
+        @running.drop
       end
 
       private
@@ -81,11 +147,14 @@ module Oops
       rescue StandardError => e
         @log = nil
         @on_error.call(e.message)
+      ensure
+        drop_running
       end
 
       def parser_failed(error)
         @broken = true
         @log = nil
+        drop_running
         @on_error.call("stream parser failed: #{error.class}: #{error.message}")
       end
     end
@@ -121,6 +190,7 @@ module Oops
       @status ||= Process.wait2(@pid)[1]
       exit_code(@status)
     ensure
+      @filter&.drop_running
       restore_traps
       @master.close if @master && !@master.closed?
       @wake_r&.close
@@ -164,7 +234,7 @@ module Oops
     def discard_session
       return unless @session_path
 
-      [@session_path, "#{@session_path}.status"].each do |f|
+      [@session_path, "#{@session_path}.status", "#{@session_path}.running"].each do |f|
         File.delete(f)
       rescue SystemCallError
         nil
@@ -346,6 +416,7 @@ module Oops
       read_input if readable.include?(@stdin)
       write_input if writable&.include?(@master)
       read_output if readable.include?(@master)
+      @filter.save_running
       reap_child
     end
 

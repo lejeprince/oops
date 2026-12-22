@@ -467,10 +467,10 @@ class CLICopyTest < Minitest::Test
     with_detect(->(*, **) { flunk "clipboard must not be used with --json" }) do
       status, out, err = run_cli("--json", "-n", "2")
       assert_equal [0, ""], [status, err]
-      assert_equal [{ "command" => "c1", "cwd" => "~", "exit" => 0, "started_at" => stamp, "ended_at" => ended,
-                      "output" => "one", "secrets_masked" => 0 },
-                    { "command" => "c2", "cwd" => "~", "exit" => 3, "started_at" => stamp, "ended_at" => ended,
-                      "output" => "[secret]", "secrets_masked" => 1 }],
+      assert_equal [{ "command" => "c1", "cwd" => "~", "exit" => 0, "running" => false,
+                      "started_at" => stamp, "ended_at" => ended, "output" => "one", "secrets_masked" => 0 },
+                    { "command" => "c2", "cwd" => "~", "exit" => 3, "running" => false,
+                      "started_at" => stamp, "ended_at" => ended, "output" => "[secret]", "secrets_masked" => 1 }],
                    JSON.parse(out)
       assert_equal out, run_cli("2", "--json", "-p")[1]
       refute File.exist?(@clip)
@@ -908,6 +908,48 @@ class CLICopyTest < Minitest::Test
     status, out, err = run_cli("pick", "--all-tabs", env: state_env, stdin: StringIO.new("1\n"))
     assert_equal [0, "copied: $ make (1 line)\n"], [status, out]
     assert_match(%r{\A1  \$ make  \(exit 2, 1 line, (\d\d/\d\d )?\d\d:\d\d, ~/proj\)\npick> \n\z}, err)
+  end
+
+  def add_running_tab(cmd, output, stamp: "100000")
+    FileUtils.mkdir_p(sessions_dir)
+    path = File.join(sessions_dir, "20261201-#{stamp}-#{Process.pid}.jsonl")
+    File.write(path, "")
+    Oops::SessionLog.new(path)
+                    .write_running(Oops::Record.new(seq: 1, cmd: cmd, cwd: @dir, started_at: 9, ended_at: nil,
+                                                    exit: nil, output: output, dropped_bytes: 0, fullscreen: false))
+    path
+  end
+
+  def test_all_tabs_pick_and_grep_offer_running_commands
+    add_other_tab("make", "boom\r\n", ended: 5, exit: 2)
+    add_running_tab("npm run dev", "ERROR ghp_#{'a' * 36}\r\n")
+    text = "```\n$ npm run dev\nERROR [secret]\n(running)\n```\n"
+    masked = "oops: 1 secret masked\n"
+    assert_equal [0, text, masked], run_cli("-p", "grep", "error", "--all-tabs", env: state_env)
+    assert_equal [0, text, masked], run_cli("-p", "grep", "error", "-n", "3", "--all-tabs", env: state_env)
+    [%w[pick], %w[grep o --pick]].each do |words|
+      _, out, err = run_cli("-p", *words, "--all-tabs", env: state_env, stdin: StringIO.new("2\n"))
+      assert_equal text, out
+      assert_match(/^1  \$ make         \(exit 2, .*\n2  \$ npm run dev  \(running, 1 line, .*~\)$/, err)
+      refute_includes err, "ghp_"
+    end
+    item = JSON.parse(run_cli("grep", "error", "--all-tabs", "--json", env: state_env)[1]).first
+    assert_equal [nil, true, nil, 1], item.values_at("exit", "running", "ended_at", "secrets_masked")
+  end
+
+  def test_plain_all_tabs_count_and_err_skip_running_commands
+    add_other_tab("make", "boom\r\n", ended: 5, exit: 2)
+    add_running_tab("npm run dev", "ERROR\r\n")
+    [[], %w[3], %w[-n 3], %w[err]].each do |words|
+      assert_equal [0, "copied: $ make (1 line)\n", ""], run_cli(*words, "--all-tabs", env: state_env), words.inspect
+    end
+  end
+
+  def test_all_tabs_leaves_out_the_running_command_of_this_tab
+    own = add_running_tab("claude", "grep ERROR\r\n")
+    assert_equal [1, "", "oops: no command containing \"ERROR\" found in any tab.\n"],
+                 run_cli("grep", "ERROR", "--all-tabs", env: state_env.merge("OOPS_SESSION" => own))
+    assert_equal 0, run_cli("grep", "ERROR", "--all-tabs", env: state_env.except("OOPS_SESSION")).first
   end
 
   def test_all_tabs_is_a_usage_error_on_subcommands

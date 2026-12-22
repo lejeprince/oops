@@ -75,6 +75,166 @@ class RecorderTest < Minitest::Test
     assert_equal "\e_oo", filter.finish
   end
 
+  # --- the output of a command that is still running ---
+
+  # A filter on a real log with a clock the test moves.
+  def with_running_filter(max_bytes: 1_048_576)
+    Dir.mktmpdir do |dir|
+      @now = 0.0
+      log = Oops::SessionLog.new(File.join(dir, "20261222-100000-#{Process.pid}.jsonl"))
+      filter = Oops::Recorder::OutputFilter.new(log: log, on_error: ->(m) { flunk m }, max_bytes: max_bytes,
+                                                clock: -> { @now })
+      yield filter, log, "#{log.path}.running"
+    end
+  end
+
+  def open_marker(seq, cmd = "server") = Oops::Marker.start(seq: seq, started_at: 1, cwd: "/", cmd: cmd)
+  def end_marker(seq) = Oops::Marker.end(seq: seq, exit: 0)
+
+  def tick(filter, time, bytes = nil)
+    @now = time
+    filter.feed(bytes) if bytes
+    filter.save_running
+  end
+
+  def test_running_output_is_saved_at_most_once_a_second
+    with_running_filter do |filter, log, file|
+      tick(filter, 0.0, "#{open_marker(1)}a\n")
+      tick(filter, 0.9, "b\n")
+      refute File.exist?(file), "nothing is written in the first second"
+      tick(filter, 1.0)
+      assert_equal "a\nb\n", log.running.first.output
+      tick(filter, 1.9, "c\n")
+      assert_equal "a\nb\n", log.running.first.output
+      tick(filter, 2.0)
+      assert_equal "a\nb\nc\n", log.running.first.output, "the last output is saved after it stops"
+    end
+  end
+
+  def test_running_output_is_not_rewritten_without_new_output
+    with_running_filter do |filter, _log, file|
+      tick(filter, 0.0, "#{open_marker(1, 'vim')}a\n\e[?1049h")
+      tick(filter, 1.0)
+      inode = File.stat(file).ino
+      File.utime(Time.at(5), Time.at(5), file)
+      tick(filter, 5.0)
+      tick(filter, 9.0, "full-screen redraw")
+      assert_equal [inode, Time.at(5)], [File.stat(file).ino, File.mtime(file)]
+    end
+  end
+
+  def test_a_command_without_output_or_shorter_than_a_second_leaves_no_file
+    with_running_filter do |filter, _log, file|
+      tick(filter, 0.0, open_marker(1))
+      tick(filter, 9.0)
+      refute File.exist?(file)
+      tick(filter, 9.1, "#{end_marker(1)}#{open_marker(2)}x\n")
+      tick(filter, 9.9, "#{end_marker(2)}#{open_marker(3)}y\n")
+      tick(filter, 10.5)
+      refute File.exist?(file), "each command starts its own second"
+    end
+  end
+
+  def test_running_output_is_capped_while_the_finished_record_is_not
+    with_running_filter do |filter, log, _file|
+      tick(filter, 0.0, "#{open_marker(1)}#{'a' * 300_000}")
+      tick(filter, 1.0)
+      assert_equal [262_144, 37_856], [log.running.first.output.bytesize, log.running.first.dropped_bytes]
+      tick(filter, 1.5, end_marker(1))
+      assert_equal [300_000, 0], [log.last(1).first.output.bytesize, log.last(1).first.dropped_bytes]
+    end
+  end
+
+  def test_the_running_file_goes_away_after_the_command_is_logged
+    with_running_filter do |filter, log, file|
+      tick(filter, 0.0, "#{open_marker(1)}a\n")
+      tick(filter, 1.0)
+      present = nil
+      log.define_singleton_method(:append) do |record, **|
+        present = File.exist?(file)
+        super(record)
+      end
+      filter.feed(end_marker(1))
+      assert present, "the log is written before the file is deleted"
+      refute File.exist?(file)
+    end
+  end
+
+  def test_the_running_file_goes_away_on_pause_and_at_the_end
+    with_running_filter do |filter, log, file|
+      tick(filter, 0.0, "#{open_marker(1)}a\n")
+      tick(filter, 1.0)
+      log.pause!
+      tick(filter, 1.1, "#{Oops::Marker.pause}secret")
+      refute File.exist?(file)
+      tick(filter, 5.0, "#{open_marker(2)}secret")
+      tick(filter, 9.0)
+      refute File.exist?(file)
+      log.resume!
+      tick(filter, 10.0, "#{Oops::Marker.resume}#{open_marker(3)}b\n")
+      tick(filter, 11.0)
+      assert File.exist?(file)
+      filter.finish
+      refute File.exist?(file)
+    end
+  end
+
+  def test_drop_running_deletes_the_file_of_an_open_command
+    with_running_filter do |filter, _log, file|
+      tick(filter, 0.0, "#{open_marker(1)}a\n")
+      tick(filter, 1.0)
+      filter.drop_running
+      refute File.exist?(file)
+    end
+  end
+
+  def test_a_failed_running_write_is_silent_and_retried_for_the_next_command
+    with_running_filter do |filter, log, file|
+      writes = 0
+      broken = true
+      log.define_singleton_method(:write_running) do |record|
+        writes += 1
+        raise Errno::ENOSPC if broken
+
+        super(record)
+      end
+      tick(filter, 0.0, "#{open_marker(1)}a\n")
+      tick(filter, 1.0)
+      assert_equal "b\n", filter.feed("b\n")
+      tick(filter, 5.0)
+      assert_equal 1, writes
+      broken = false
+      tick(filter, 6.0, "#{end_marker(1)}#{open_marker(2)}c\n")
+      assert_equal "a\nb\n", log.last(1).first.output
+      tick(filter, 7.0)
+      assert File.exist?(file)
+    end
+  end
+
+  def test_the_running_file_goes_away_when_logging_or_parsing_fails
+    { append: Errno::ENOSPC, feed: RuntimeError }.each do |method, error|
+      with_running_filter do |filter, log, file|
+        errors = []
+        filter.instance_variable_set(:@on_error, errors.method(:push))
+        tick(filter, 0.0, "#{open_marker(1)}a\n")
+        tick(filter, 1.0)
+        target = method == :append ? log : filter.instance_variable_get(:@parser)
+        target.define_singleton_method(method) { |*| raise error }
+        tick(filter, 2.0, "x#{end_marker(1)}#{open_marker(2)}y\n")
+        tick(filter, 9.0)
+        refute File.exist?(file), method.to_s
+        assert_equal 1, errors.size
+      end
+    end
+  end
+
+  def test_save_running_without_a_log_does_nothing
+    filter = Oops::Recorder::OutputFilter.new(log: nil, on_error: ->(m) { flunk m }, clock: -> { @now })
+    tick(filter, 0.0, "#{open_marker(1)}a\n")
+    tick(filter, 5.0)
+    filter.drop_running
+  end
+
   def with_recorder(env: {}, stdin: StringIO.new)
     Dir.mktmpdir do |dir|
       err = StringIO.new

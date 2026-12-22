@@ -178,13 +178,17 @@ module Oops
 
       def copy(target, options)
         all_tabs = options[:all_tabs]
-        source = all_tabs ? AllTabs.new(Paths.sessions_dir(env: env)) : recording_log
+        source = all_tabs ? AllTabs.new(Paths.sessions_dir(env: env), own_log: env["OOPS_SESSION"]) : recording_log
         # Reading other tabs records nothing, so a paused tab does not stop it.
         raise Failure, "recording is paused. Run  oops resume  first." if !all_tabs && source.paused?
 
         config = Config.load(env: env)
         config.warnings.each { |w| stderr.puts "oops: warning: #{w}" }
-        records = source.last(target.count, failed_only: target.failed_only, containing: target.containing)
+        filter = { failed_only: target.failed_only, containing: target.containing }
+        # Only where the user looks for a command: a dev server that never
+        # stops would otherwise be the newest command every time.
+        filter[:running] = true if all_tabs && (target.pick || target.containing)
+        records = source.last(target.count, **filter)
         raise Failure, not_found(target, all_tabs: all_tabs) if records.empty?
 
         home = env["HOME"].to_s.empty? ? Dir.home : env["HOME"]

@@ -43,6 +43,12 @@ class PickerTest < Minitest::Test
                   "3  $ pwd   (exit 0, 0 lines, 09:06)"], menu
   end
 
+  def test_menu_marks_a_running_command
+    server = record("npm run dev", output: "x\n" * 120, exit: nil)
+    server.ended_at = nil
+    assert_equal ["1  $ npm run dev  (running, 120 lines, 19:30)"], Oops::Picker.menu([server], formatter)
+  end
+
   def test_menu_with_tabs_leaves_out_an_empty_directory
     blank = record("ls", started_at: Time.new(2026, 12, 1, 9, 5).to_i)
     blank.cwd = ""

@@ -112,7 +112,7 @@ module Oops
     end
 
     def self.remove_log(file)
-      [file, "#{file}.paused", "#{file}.status", "#{file}.trim"].each do |f|
+      [file, "#{file}.paused", "#{file}.status", "#{file}.trim", "#{file}.running", "#{file}.running.tmp"].each do |f|
         File.delete(f)
       rescue Errno::ENOENT
         nil
@@ -181,6 +181,40 @@ module Oops
       last(1, failed_only: true).first
     end
 
+    # Replaces the file next to the log that holds the unfinished command of
+    # this tab, as one line in the format of the log. It is renamed into place
+    # so a reader never sees half of it. Raises if it cannot be written.
+    def write_running(record)
+      tmp = "#{running_path}.tmp"
+      remove_file(tmp)
+      File.open(tmp, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |f| f.write(record.to_json_line) }
+      File.rename(tmp, running_path)
+    rescue StandardError
+      remove_file(tmp)
+      raise
+    end
+
+    def remove_running
+      remove_file(running_path)
+      remove_file("#{running_path}.tmp")
+    end
+
+    # The unfinished command and the time of its last saved output, or nil. A
+    # recorder that was killed leaves its file behind, and a command that just
+    # finished is in the log before its file is deleted; both give nil.
+    def running
+      pid = LOG_NAME.match(File.basename(@path))&.[](2)
+      return unless pid
+
+      line, written_at = File.open(running_path, "rb") { |f| [f.read, f.mtime] }
+      record = parse(line)
+      return if record.nil? || logged?(record) || !SessionLog.session_alive?(pid.to_i, written_at)
+
+      [record, written_at]
+    rescue SystemCallError
+      nil
+    end
+
     def paused?
       File.exist?(pause_path)
     end
@@ -199,12 +233,27 @@ module Oops
     # be cut to nothing while the session goes on.
     def empty!
       File.truncate(@path, 0)
+      remove_running
     end
 
     private
 
     def pause_path
       "#{@path}.paused"
+    end
+
+    def running_path
+      "#{@path}.running"
+    end
+
+    # Records are in the order they ended, so the search stops at the first
+    # one that ended before this command started.
+    def logged?(record)
+      each_backward do |r|
+        return true if r.same_command?(record)
+        break if r.ended_at.to_i < record.started_at.to_i
+      end
+      false
     end
 
     # Rewrites the log with the newest complete records that fit in TRIM_TO

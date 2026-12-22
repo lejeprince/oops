@@ -62,7 +62,7 @@ module Oops
 
     # With now, the time gets a date when it is not on now's day.
     def details(record, lines, now: nil)
-      parts = ["exit #{record.exit}", "#{lines} #{lines == 1 ? 'line' : 'lines'}"]
+      parts = [record.running? ? "running" : "exit #{record.exit}", "#{lines} #{lines == 1 ? 'line' : 'lines'}"]
       return parts unless record.started_at
 
       started = Time.at(record.started_at.to_i)

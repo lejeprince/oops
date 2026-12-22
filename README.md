@@ -208,7 +208,7 @@ $ bundle exec rspec
 
 ### `--json`
 
-`oops --json` writes the selected commands to stdout as a JSON array, oldest first, instead of copying a Markdown block. It works with `N`, `err`, `-n` and `--show-secrets`; `--github`, `--time` and `--output-only` shape the Markdown and are a usage error with it. Command, directory and output are cleaned and masked as on the clipboard. `output` has no trailing newline, `exit` is the exit code (`0` on success), and the times are ISO 8601 in local time (`null` when unknown). Each item's `secrets_masked` counts secrets masked in its command and output. It is zero with `--show-secrets`. For example:
+`oops --json` writes the selected commands to stdout as a JSON array, oldest first, instead of copying a Markdown block. It works with `N`, `err`, `-n` and `--show-secrets`; `--github`, `--time` and `--output-only` shape the Markdown and are a usage error with it. Command, directory and output are cleaned and masked as on the clipboard. `output` has no trailing newline, `exit` is the exit code (`0` on success), and the times are ISO 8601 in local time (`null` when unknown). `running` is `true` only for a command that has not finished (see [`--all-tabs`](#--all-tabs)); its `exit` and `ended_at` are `null`. Each item's `secrets_masked` counts secrets masked in its command and output. It is zero with `--show-secrets`. For example:
 
 ```json
 [
@@ -216,6 +216,7 @@ $ bundle exec rspec
     "command": "ls /nothing-here",
     "cwd": "~/app",
     "exit": 1,
+    "running": false,
     "started_at": "2026-11-07T10:19:05+09:00",
     "ended_at": "2026-11-07T10:19:05+09:00",
     "output": "ls: /nothing-here: No such file or directory",
@@ -291,6 +292,27 @@ $ oops pick --all-tabs
 pick> 1
 ```
 
+`pick` and `grep` with `--all-tabs` also find commands that are **still running** in another tab, so you can copy an error from a dev server or a watcher without stopping it. They are marked `running` in place of the exit code, in the list and in the copied text:
+
+```
+$ oops -p grep ERROR --all-tabs
+```
+
+````
+```
+$ npm run dev
+ready on http://localhost:3000
+ERROR in ./src/app.ts
+(running)
+```
+````
+
+- Only the last 256 KB of the output so far are searched and copied, and they can be a second or two old. Once the command finishes, up to 1 MB is there as usual.
+- A command shows up after it has run for a second and printed something. Among the results, a running command counts as new as its last output.
+- `oops`, `N`, `-n` and `err` with `--all-tabs` skip running commands; otherwise a dev server would be the newest command every time.
+- The running command of the tab you are in is left out. Another tab where an agent such as Claude Code is showing the text you search for can still match; use `grep --pick` to choose.
+- The tab with the running command must have been opened with a version of oops that has this. After an update, open a new tab.
+
 A closed tab's log is kept until it is older than [`retention_days`](#configuration) (7 days by default), until the 50 MB cap removes it, or until `oops clear`.
 
 ### `oops status`
@@ -318,7 +340,7 @@ This helps most when running the command again is a bad idea:
 - It needs access you do not give the agent (production `kubectl`, an MFA session, `sudo`).
 - Its output holds tokens or keys: they are masked before the agent sees them (masking is pattern based, see [Configuration](#configuration) for what it covers).
 
-Without `--all-tabs`, the agent reads only the tab it was started in, and only what finished before it started. With [`--all-tabs`](#--all-tabs) it reads the commands of every tab, closed ones included, also those that finished after it started (masked as always). So to show it something new, run the command in another tab and ask it to use `oops -p err --all-tabs`.
+Without `--all-tabs`, the agent reads only the tab it was started in, and only what finished before it started. With [`--all-tabs`](#--all-tabs) it reads the commands of every tab, closed ones included, also those that finished after it started (masked as always). So to show it something new, run the command in another tab and ask it to use `oops -p err --all-tabs`. For a dev server that is still running there, ask it to use `oops -p grep ERROR --all-tabs`.
 
 ### Claude Code plugin
 
@@ -390,13 +412,13 @@ Masking is pattern based, so it is a safety net, not a guarantee: a secret in a 
 1. `oops init` prints a snippet that you `eval` from your rc file (`| source` in fish). In an interactive shell on a terminal that is not recorded yet, it restarts the shell under `oops record`.
 2. `oops record` is a small Ruby pty relay: it passes your keystrokes and the shell's output through untouched and forwards window resizes to the shell.
 3. Hooks in the shell (zsh `preexec`/`precmd`, bash `DEBUG` trap and `PROMPT_COMMAND`, fish `fish_preexec`/`fish_postexec` events) emit invisible APC markers around each command. The relay strips them, so your terminal never sees them.
-4. For each finished command the relay appends one JSON line (command, directory, times, exit code, raw output) to a per-tab log under `${XDG_STATE_HOME:-~/.local/state}/oops/sessions/`. Output is capped at 1 MB per command (the tail is kept). Each tab's log is capped at 50 MB: when it passes that, it is rewritten to keep only its newest commands (down to about 37 MiB). When a tab starts recording, logs of closed tabs older than `retention_days` (7 by default) are deleted, and then the oldest of the rest until all logs together take at most 50 MB; logs of open tabs are never deleted, so several busy tabs can together use more. A tab counts as open while the process in its log name is running and started before the log was last written. An open tab also drops commands older than `retention_days` from its own log when a command finishes, at most once an hour.
+4. For each finished command the relay appends one JSON line (command, directory, times, exit code, raw output) to a per-tab log under `${XDG_STATE_HOME:-~/.local/state}/oops/sessions/`. Output is capped at 1 MB per command (the tail is kept). While a command runs, the last 256 KB of its output are also saved to a `.running` file next to the log, at most once a second and only when there is new output; the file is deleted when the command finishes. Each tab's log is capped at 50 MB: when it passes that, it is rewritten to keep only its newest commands (down to about 37 MiB). When a tab starts recording, logs of closed tabs older than `retention_days` (7 by default) are deleted, and then the oldest of the rest until all logs together take at most 50 MB; logs of open tabs are never deleted, so several busy tabs can together use more. A tab counts as open while the process in its log name is running and started before the log was last written. An open tab also drops commands older than `retention_days` from its own log when a command finishes, at most once an hour.
 5. `oops` reads the end of the current tab's log, cleans and masks the text, builds the code block and hands it to the clipboard. Nothing is ever re-run.
 
 ## Privacy and security
 
 - oops never sends your logs anywhere: it has no networking code. Text leaves your machine only when you share it, for example by pasting it or with `--gist`, which uploads through `gh`.
-- The session logs hold the raw, **unmasked** output of every recorded command. Masking and the replace table are applied only when you copy. The logs live under `${XDG_STATE_HOME:-~/.local/state}/oops/sessions/`, readable only by you (mode 0600, directory 0700). With the default `retention_days` of 7, a closed tab's log is deleted once 7 days have passed since its last command (when another tab starts recording), and an open tab drops commands older than 7 days when it finishes a command. `oops clear` deletes the logs of closed tabs now, and `oops clear --all` also empties the current tab's log. To delete everything, including the logs of other open tabs, run `rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/oops"` (by default `rm -rf ~/.local/state/oops`). Use `oops pause` before showing secrets you do not want on disk.
+- The session logs (and the `.running` files next to them) hold the raw, **unmasked** output of every recorded command. Masking and the replace table are applied only when you copy. The logs live under `${XDG_STATE_HOME:-~/.local/state}/oops/sessions/`, readable only by you (mode 0600, directory 0700). With the default `retention_days` of 7, a closed tab's log is deleted once 7 days have passed since its last command (when another tab starts recording), and an open tab drops commands older than 7 days when it finishes a command. `oops clear` deletes the logs of closed tabs now, and `oops clear --all` also empties the current tab's log. To delete everything, including the logs of other open tabs, run `rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/oops"` (by default `rm -rf ~/.local/state/oops`). Use `oops pause` before showing secrets you do not want on disk.
 - To report a security problem privately, see [SECURITY.md](SECURITY.md). Please do not open a public issue for it.
 - Recorded output is untrusted: any program you run can print text that looks like oops's markers. oops therefore obeys a pause or resume marker only when it agrees with the flag file that `oops pause` and `oops resume` set, so output cannot silently pause recording. A program can still fake where a command starts and ends in the log, so check what you paste.
 

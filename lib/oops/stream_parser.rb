@@ -64,7 +64,7 @@ module Oops
     class TailBuffer
       CHUNK = 65_536
 
-      attr_reader :dropped
+      attr_reader :dropped, :size
 
       def initialize(max)
         @max = max
@@ -138,6 +138,29 @@ module Oops
     end
 
     def paused? = @paused
+
+    # What identifies the open command and how many bytes were stored for it;
+    # nil without one. Two equal values mean there is nothing new to save:
+    # what a full-screen app draws is not stored, so it does not count.
+    def progress
+      cmd = @command
+      cmd && [cmd.seq, cmd.started_at, cmd.buffer.size + cmd.buffer.dropped]
+    end
+
+    # The open command so far as a Record without exit and ended_at, its
+    # output cut to the last max_bytes; nil without one. It only reads, so the
+    # finished record stays the same. A possible start of an escape sequence
+    # that is still held back is left out.
+    def running(max_bytes)
+      cmd = @command
+      return unless cmd
+
+      output = cmd.buffer.to_s
+      cut = [output.bytesize - max_bytes, 0].max
+      Record.new(seq: cmd.seq, cmd: cmd.cmd, cwd: cmd.cwd, started_at: cmd.started_at,
+                 output: output.byteslice(cut..), dropped_bytes: cmd.buffer.dropped + cut,
+                 fullscreen: cmd.fullscreen)
+    end
 
     # Returns the bytes to write to the terminal (binary String).
     def feed(bytes)

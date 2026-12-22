@@ -2,6 +2,7 @@ require "test_helper"
 require "pty"
 require "io/console"
 require "fileutils"
+require "open3"
 
 class RecordIntegrationTest < Minitest::Test
   EXE = File.expand_path("../../exe/oops", __dir__)
@@ -277,5 +278,52 @@ class RecordIntegrationTest < Minitest::Test
     wait_for(/still-2/)
     assert_match(/oops: warning: session log write failed \(.*\); recording disabled/, @out)
     assert_match(/\Alog-error: /, File.read("#{session_logs.first}.status"))
+  end
+
+  def oops(*)
+    out, status = Open3.capture2e(@env, EXE, *)
+    [status.exitstatus, out]
+  end
+
+  def running_files = Dir.glob("#{@home}/state/oops/sessions/*.running*")
+
+  def start_server
+    spawn_recorded(BASH)
+    type(%(eval "$(#{EXE} init bash)"\n))
+    type("until [ -e ~/stop ]; do echo ERR\"\"OR-tick; sleep 0.2; done\n")
+    assert(wait_until { running_files.any? { |f| f.end_with?(".running") } }, "no .running file was written")
+  end
+
+  def test_output_of_a_running_command_can_be_grepped_from_another_shell
+    start_server
+    status, out = oops("-p", "grep", "ERROR-tick", "--all-tabs")
+    assert_equal 0, status, out
+    assert_match(/ERROR-tick\n\(running\)\n```\n\z/, out)
+    assert_equal 1, oops("--all-tabs", "-p").first, "without grep or pick a running command is skipped"
+
+    File.write("#{@home}/stop", "")
+    assert(wait_until { running_files.empty? && logged_commands.any? { |c| c.start_with?("until") } })
+    items = JSON.parse(oops("grep", "ERROR-tick", "-n", "5", "--all-tabs", "--json").last)
+    assert_equal([false], items.map { |i| i["running"] })
+    refute_nil items.first["exit"]
+  end
+
+  # Nothing arrives after the only line, so the relay has to wake up by itself.
+  def test_the_only_output_of_a_command_that_went_silent_is_saved
+    spawn_recorded(BASH)
+    type(%(eval "$(#{EXE} init bash)"\n))
+    type("echo ERR\"\"OR-once; sleep 30\n")
+    assert(wait_until { running_files.any? { |f| f.end_with?(".running") } }, "no .running file was written")
+    status, out = oops("-p", "grep", "ERROR-once", "--all-tabs")
+    assert_equal 0, status, out
+    assert_match(/^ERROR-once\n\(running\)\n```\n\z/, out)
+  end
+
+  # Closing the terminal window sends SIGHUP to the recorder.
+  def test_hanging_up_the_recorder_deletes_the_running_file
+    start_server
+    Process.kill("HUP", @pid)
+    Process.wait(@pid)
+    assert_empty running_files
   end
 end

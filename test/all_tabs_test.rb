@@ -69,4 +69,74 @@ class AllTabsTest < Minitest::Test
     File.chmod(0o000, log("110000", rec(1, 20)))
     assert_equal [10], all_tabs.last(5).map(&:ended_at)
   end
+
+  # Another open tab: its log is named after a live process.
+  def open_tab(stamp, *records, running: nil, output_at: nil)
+    path = File.join(@dir, "20261201-#{stamp}-#{Process.pid}.jsonl")
+    session = Oops::SessionLog.new(path)
+    File.write(path, "")
+    records.each { |r| session.append(r) }
+    if running
+      session.write_running(running)
+      File.utime(output_at, output_at, "#{path}.running") if output_at
+    end
+    path
+  end
+
+  def unfinished(seq, started, cmd: "server", out: "ERROR\n")
+    rec(seq, nil, cmd: cmd, exit: nil, out: out).tap { |r| r.started_at = started }
+  end
+
+  def test_running_commands_are_listed_only_when_asked_for
+    open_tab("120000", rec(1, 10), running: unfinished(2, 20))
+    assert_equal ["c10"], all_tabs.last(5).map(&:cmd)
+    assert_equal %w[c10 server], all_tabs.last(5, running: true).map(&:cmd)
+    assert_equal ["server"], all_tabs.last(1, running: true).map(&:cmd)
+  end
+
+  def test_running_commands_are_ordered_by_their_last_output
+    now = Time.now
+    log("100000", rec(1, now.to_i - 50), rec(2, now.to_i + 50, cmd: "newest"))
+    open_tab("120000", running: unfinished(1, 1), output_at: now)
+    assert_equal ["c#{now.to_i - 50}", "server", "newest"], all_tabs.last(5, running: true).map(&:cmd)
+  end
+
+  def test_running_commands_are_filtered_like_finished_ones
+    open_tab("120000", running: unfinished(1, 1))
+    open_tab("130000", running: unfinished(1, 1, cmd: "oops pick --all-tabs"))
+    assert_equal ["server"], all_tabs.last(5, running: true).map(&:cmd)
+    assert_equal ["server"], all_tabs.last(5, running: true, containing: "error").map(&:cmd)
+    assert_empty all_tabs.last(5, running: true, containing: "zzz")
+  end
+
+  def test_the_running_command_of_this_tab_is_left_out
+    own = open_tab("120000", rec(1, 10), running: unfinished(2, 20))
+    tabs = Oops::AllTabs.new(@dir, own_log: "/another/spelling/#{File.basename(own)}")
+    assert_equal ["c10"], tabs.last(5, running: true).map(&:cmd)
+  end
+
+  def test_a_command_in_both_files_is_listed_once
+    done = rec(2, 25, cmd: "server")
+    done.started_at = 20
+    open_tab("120000", rec(1, 10), done, running: unfinished(2, 20))
+    found = all_tabs.last(5, running: true)
+    assert_equal([["c10", 0], ["server", 0]], found.map { |r| [r.cmd, r.exit] })
+  end
+
+  # The command ends after its running file was read and before the log is.
+  def test_a_command_that_finishes_while_reading_is_listed_once
+    path = open_tab("120000", running: unfinished(2, 20))
+    done = rec(2, 25, cmd: "server")
+    done.started_at = 20
+    log_class = Oops::SessionLog
+    log_class.alias_method(:__orig_last, :last)
+    log_class.define_method(:last) do |*args, **opts|
+      log_class.new(path).append(done)
+      __orig_last(*args, **opts)
+    end
+    assert_equal([["server", 0]], all_tabs.last(5, running: true).map { |r| [r.cmd, r.exit] })
+  ensure
+    log_class.alias_method(:last, :__orig_last)
+    log_class.remove_method(:__orig_last)
+  end
 end

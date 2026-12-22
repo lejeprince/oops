@@ -33,6 +33,16 @@ module Oops
       [cmd, plain_output].any? { |s| utf8_clean(s).to_s.downcase(:fold).include?(needle) }
     end
 
+    # SessionLog#last skips records without an exit status, so the only ones
+    # that reach the user are commands that have not finished.
+    def running? = exit.nil?
+
+    # A shell restarted with exec counts from 1 again, so the number alone
+    # does not tell two commands of a tab apart.
+    def same_command?(other)
+      seq == other.seq && started_at == other.started_at
+    end
+
     def oops_self?
       cmd.to_s.match?(%r{\A\s*(\S*/)?oops(\s|\z)})
     end

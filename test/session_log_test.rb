@@ -422,4 +422,96 @@ class SessionLogTest < Minitest::Test
       assert_equal [1, 2], log.last(5).map(&:seq)
     end
   end
+
+  def running_record(seq: 7, started_at: 100, cmd: "npm run dev")
+    Oops::Record.new(seq: seq, cmd: cmd, cwd: "/", started_at: started_at, ended_at: nil, exit: nil,
+                     output: "ready\n".b, dropped_bytes: 0, fullscreen: false)
+  end
+
+  def with_tab(pid: Process.pid)
+    Dir.mktmpdir { |d| yield Oops::SessionLog.new("#{d}/20261222-100000-#{pid}.jsonl"), d }
+  end
+
+  def test_write_running_replaces_the_file_and_is_private
+    with_tab do |log, d|
+      log.write_running(running_record(cmd: "old"))
+      File.write("#{log.path}.running.tmp", "left over")
+      log.write_running(running_record)
+      assert_equal ["#{File.basename(log.path)}.running"], Dir.children(d)
+      assert_equal 0o600, File.stat("#{log.path}.running").mode & 0o777
+      record, written_at = log.running
+      assert_equal running_record, record
+      assert_equal File.mtime("#{log.path}.running"), written_at
+    end
+  end
+
+  def test_write_running_raises_and_leaves_no_temporary_file
+    with_tab do |log, d|
+      Dir.mkdir("#{log.path}.running")
+      File.write("#{log.path}.running/x", "")
+      assert_raises(SystemCallError) { log.write_running(running_record) }
+      assert_equal ["#{File.basename(log.path)}.running"], Dir.children(d)
+    end
+  end
+
+  def test_running_is_nil_without_a_readable_file
+    with_tab do |log|
+      assert_nil log.running
+      File.write("#{log.path}.running", "not json\n")
+      assert_nil log.running
+      File.write("#{log.path}.running", "")
+      assert_nil log.running
+    end
+  end
+
+  def test_running_ignores_the_leftover_of_a_killed_recorder
+    pid = Process.spawn("true")
+    Process.wait(pid)
+    with_tab(pid: pid) do |log|
+      log.write_running(running_record)
+      assert_nil log.running
+    end
+  end
+
+  # The process id was reused by a process that started after the last write.
+  def test_running_ignores_a_leftover_older_than_the_process
+    with_tab do |log|
+      log.write_running(running_record)
+      File.utime(Time.at(1000), Time.at(1000), "#{log.path}.running")
+      assert_nil log.running
+    end
+  end
+
+  def test_running_ignores_a_command_that_is_already_in_the_log
+    with_tab do |log|
+      log.write_running(running_record)
+      done = running_record
+      done.exit = 0
+      done.ended_at = 105
+      later = running_record(seq: 8, started_at: 106, cmd: "ls")
+      later.exit = 0
+      later.ended_at = 107
+      log.append(done)
+      log.append(later)
+      assert_nil log.running
+      log.write_running(running_record(started_at: 200))
+      refute_nil log.running, "the same number in a restarted shell is another command"
+    end
+  end
+
+  def test_removing_or_emptying_a_log_removes_the_running_file
+    with_tab do |log, d|
+      File.write(log.path, "x")
+      log.write_running(running_record)
+      File.write("#{log.path}.running.tmp", "")
+      log.empty!
+      assert_equal [File.basename(log.path)], Dir.children(d)
+      log.remove_running
+
+      log.write_running(running_record)
+      File.write("#{log.path}.running.tmp", "")
+      Oops::SessionLog.clear!(d, alive: ->(*) { false })
+      assert_empty Dir.children(d)
+    end
+  end
 end

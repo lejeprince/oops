@@ -385,6 +385,55 @@ class StreamParserTest < Minitest::Test
     assert_operator elapsed, :<, 5.0
   end
 
+  # --- the command that is still running ---
+
+  def test_running_is_the_open_command_without_an_exit_or_end_time
+    assert_nil @p.running(50)
+    assert_nil @p.progress
+    @p.feed("#{start(1, cmd: 'npm run dev')}ready\n")
+    assert_equal [1, "npm run dev", "/", 1, nil, nil, "ready\n", 0, false], @p.running(50).to_a
+    @p.feed(fin(1))
+    assert_nil @p.running(50)
+    assert_nil @p.progress
+  end
+
+  def test_running_keeps_the_tail_and_counts_what_it_left_out
+    @p.feed("#{start(1)}#{'a' * 120}#{'b' * 30}")
+    r = @p.running(40)
+    assert_equal ("a" * 10) + ("b" * 30), r.output
+    assert_equal 110, r.dropped_bytes
+  end
+
+  def test_running_leaves_the_finished_record_unchanged
+    chunks = [start(1), "one\e[?10", "49hVIM", "\e[?1049", "ltwo\e[?1", fin(1, exit: 2)]
+    plain, peeked = [false, true].map do |peek|
+      chunks.each do |c|
+        @p.feed(c)
+        @p.running(4) if peek
+      end
+      @records.pop.to_h.except(:ended_at)
+    end
+    assert_equal plain, peeked
+  end
+
+  def test_progress_stands_still_inside_a_full_screen_span
+    @p.feed("#{start(1)}pre\e[?1049h")
+    before = @p.progress
+    @p.feed("redraw" * 50)
+    assert_equal before, @p.progress
+    assert_equal "pre[c: full-screen output omitted]\n", @p.running(100).output
+    assert @p.running(100).fullscreen
+    @p.feed("\e[?1049lpost")
+    refute_equal before, @p.progress
+  end
+
+  def test_progress_moves_on_when_the_buffer_is_full
+    @p.feed("#{start(1)}#{'a' * 100}")
+    before = @p.progress
+    @p.feed("a")
+    refute_equal before, @p.progress
+  end
+
   private
 
   def feed_in_random_pieces(parser, stream, rng)

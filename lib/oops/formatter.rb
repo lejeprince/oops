@@ -65,15 +65,16 @@ module Oops
     def build_block(record)
       command = clean(record.cmd.to_s).sub(/\s+\z/, "")
       shown = output_lines(clean(PromptSp.strip(record.output.to_s)))
-      exit_code = record.exit
-      exit_code = nil if exit_code.to_i.zero?
+      state = if record.running? then "running"
+              elsif !record.exit.to_i.zero? then "exit #{record.exit}"
+              end
       stamp = start_time(record)
       body = []
       body << "# #{stamp}" if stamp
       body << "$ #{command.gsub("\n", "\n  ").gsub(/^ +$/, '')}" unless @output_only
       body.concat(shown)
-      body << "(exit #{exit_code})" if exit_code
-      { command: command, exit: exit_code, count: shown.size, time: stamp, content: body.join("\n") }
+      body << "(#{state})" if state
+      { command: command, state: state, count: shown.size, time: stamp, content: body.join("\n") }
     end
 
     # Local time the command started, or nil without --time or for a record
@@ -91,6 +92,7 @@ module Oops
       { command: clean(record.cmd.to_s).sub(/\s+\z/, ""),
         cwd: cwd,
         exit: record.exit,
+        running: record.running?,
         started_at: iso_time(record.started_at),
         ended_at: iso_time(record.ended_at),
         output: output_lines(clean(PromptSp.strip(record.output.to_s))).join("\n"),
@@ -141,7 +143,7 @@ module Oops
       return fence if block[:count] <= GITHUB_COLLAPSE_LINES
 
       parts = []
-      parts << "exit #{block[:exit]}" if block[:exit]
+      parts << block[:state] if block[:state]
       parts << "#{block[:count]} lines"
       parts << block[:time] if block[:time]
       summary = parts.join(", ")
