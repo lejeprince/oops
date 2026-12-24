@@ -106,7 +106,7 @@ oops init fish | source
 - zsh ではシェルがログインシェルではない形で再起動されます。`~/.zlogin` にだけ書いた設定は、記録されるシェルには適用されません。`~/.zprofile` か `~/.zshrc`（この行より上）に置いてください。bash ではログインシェルは `-l` 付きで、fish では `--login` 付きで再起動されます。
 - fish は最初のプロンプトを出す直前に再起動されます。そのため、行をどこに置いても、`config.fish` 全体が外側と記録される側の両方で実行されます（もっと早く再起動すると、プロンプトを出さない `fish -i -c` や `fish -i script.fish` まで再起動してしまうためです）。
 
-おかしいと感じたら `oops doctor` を実行します。このタブが記録されているか、シェルとフックの読み込み状況、使われるクリップボードの方法、`--gist` に使う GitHub CLI が入っているか、設定ファイル、セッションログのサイズ、Ruby のバージョンを報告します。
+おかしいと感じたら `oops doctor` を実行します。このタブが記録されているか、シェルとフックの読み込み状況、`PATH` 上のすべての `oops` 実行ファイル（この oops が動かしているものに `(this one)` を付けます）、使われるクリップボードの方法、`--gist` に使う GitHub CLI が入っているか、設定ファイル、セッションログのサイズ、Ruby のバージョンを報告します。
 
 1 つのシェルだけ oops を無効にするには、`OOPS_DISABLE=1`（例: `OOPS_DISABLE=1 zsh`）を付けて起動します。スニペットは何もしなくなります。
 
@@ -439,13 +439,14 @@ retention_days: 7   # この日数より古いコマンドを削除する。fals
 
 ## トラブルシューティング
 
-`oops doctor` は確認ごとに `label: value` の行を 1 つ出力します。おかしい行があれば、下から探してください。例のパスは仮のものです。
+`oops doctor` は確認ごとに `label: value` の行を 1 つ出力します（`oops on PATH` の節だけは、実行ファイルごとに 1 行ずつ複数行を出力します）。おかしい行があれば、下から探してください。例のパスは仮のものです。
 
 - `recording: no`: このタブは記録されていません（シェルの行も `hooks: missing` になりますが、この場合はそれで正常です）。rc ファイルに `oops init` の行があり、oops の入った Ruby を `PATH` に通す設定より後ろにあるか確認し（「シェルの設定」を参照）、新しいタブを開いてください。powerlevel10k では、instant prompt のブロックより上に置く必要があります。
 - `recording: yes (/Users/you/.local/state/oops/sessions/... - log file missing)`: このタブのログがありません。後の行が `log writable: no (no status file)` なら、タブを開いたときにログを作れませんでした（そのときタブに `oops: warning: session log unavailable (...)` が出ています）。たいていは状態ディレクトリ（既定は `~/.local/state/oops`）が別のユーザーの持ち物になっている（`sudo` で oops を動かした後など）か、書き込めないのが原因です。自分の持ち物に戻して書き込めるようにしてから、新しいタブを開いてください。直すまでは、新しいタブでも同じ表示になります。そうでなければ、タブを開いたままログが削除されました（`rm -rf ~/.local/state/oops` など）。新しいタブを開いてください。
 - `this terminal: not the recorded tty (this: ..., recorded: ...)`: このシェルは、起動元の記録中のタブとは別の端末（tmux のペインや、記録中のタブから開いた端末ウィンドウ）で動いていて、自分では記録されていません。そのため、ここでの `oops` は起動元のタブのログを読みます。こうしたシェルは通常それ自身で記録されるので、そこでも `oops init` の行が実行されているか、`OOPS_DISABLE` が設定されていないかを確認してください。`this: unknown` のときは、`oops doctor` が端末から実行されていない（記録中のタブで AI コーディングエージェントが実行した場合など）ので、どの端末か判定できていません。プロンプトで自分で `oops doctor` を実行してください。
 - `log writable: no (log-error: ...)`: ログへの書き込みに失敗しました。理由は `log-error:` の後に出ます（ディスクの空き不足など）。原因を直して、新しいタブを開いてください。
 - `paused: yes`: `oops pause` で記録が一時停止しています。`oops resume` を実行してください。
+- `oops on PATH:`: `PATH` 上のすべての `oops` 実行ファイルを順に並べ、`(this one)` は今動いているものを示します。古いものが先にあるときは、それを更新するか削除するか、使いたい方のパスを `PATH` の前の方に置いてください。`oops --version` で実際に動く版を確認できます。
 - 最初の行が `recording: yes` なのに `shell: zsh, hooks: missing`: シェルは記録されていますが、フックが読み込まれていないので、コマンドはログに残りません。行を rc ファイルに書かず、プロンプトで入力した可能性があります。記録される側のシェルは rc ファイルを読み直すので、行が rc ファイルに必要です。足したら新しいタブを開いてください。
 - `gist: gh not found (needed for --gist: https://cli.github.com)`: `oops --gist` には GitHub CLI が必要です。https://cli.github.com から入れて、一度 `gh auth login` を実行してください。`gh` が見つかれば、`gist: gh 2.103.3` のようにそのバージョンを表示します。doctor を速く、オフラインでも動くようにするため、`gh` がログイン済みかどうかは確かめません。
 - `pbcopy`・`wl-copy`・`xclip`・`xsel` のつもりが `clipboard: osc52` になる: そのツールが `PATH` にありません（または `DISPLAY` / `WAYLAND_DISPLAY` が設定されていません）。インストールするか、設定ファイルで `clipboard:` を指定してください。SSH 越しなら `osc52` で正常です。

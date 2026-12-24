@@ -106,7 +106,7 @@ Where to put the line matters:
 - In zsh the shell is restarted as a non-login shell, so setup that lives only in `~/.zlogin` is not applied to the recorded shell. Keep it in `~/.zprofile` or `~/.zshrc` (above the line). In bash, a login shell is restarted with `-l`, and in fish with `--login`.
 - fish is restarted just before its first prompt, so all of `config.fish` runs in both the outer and the recorded shell, wherever the line is. (Starting it earlier would also catch `fish -i -c` and `fish -i script.fish`, which never show a prompt and must not be restarted.)
 
-If something looks wrong, run `oops doctor`. It reports whether this tab is recorded, the shell and whether the hooks are loaded, which clipboard method will be used, whether the GitHub CLI for `--gist` is installed, the config file, the size of the session logs, and the Ruby version.
+If something looks wrong, run `oops doctor`. It reports whether this tab is recorded, the shell and whether the hooks are loaded, every `oops` executable on `PATH` (marking the one this copy runs as `(this one)`), which clipboard method will be used, whether the GitHub CLI for `--gist` is installed, the config file, the size of the session logs, and the Ruby version.
 
 To turn oops off for one shell, start it with `OOPS_DISABLE=1` (for example `OOPS_DISABLE=1 zsh`). The snippet then does nothing.
 
@@ -439,13 +439,14 @@ Masking is pattern based, so it is a safety net, not a guarantee: a secret in a 
 
 ## Troubleshooting
 
-`oops doctor` prints one `label: value` line per check. When a line looks wrong, find it below. Paths in the examples are placeholders.
+`oops doctor` prints one `label: value` line per check, except the `oops on PATH` section, which lists one line per executable. When a line looks wrong, find it below. Paths in the examples are placeholders.
 
 - `recording: no`: this tab is not recorded (the shell line then shows `hooks: missing` too, which is expected). Check that the `oops init` line is in your rc file and comes after whatever puts oops's Ruby on your `PATH` (see "Set up your shell"), then open a new tab. With powerlevel10k, the line must be above the instant prompt block.
 - `recording: yes (/Users/you/.local/state/oops/sessions/... - log file missing)`: this tab's log does not exist. If a later line says `log writable: no (no status file)`, the recorder could not create the log when the tab opened (the tab then printed `oops: warning: session log unavailable (...)`), usually because the state directory (`~/.local/state/oops` by default) belongs to another user, for example after running oops with `sudo`, or cannot be written. Make it yours and writable again, then open a new tab; until then every new tab shows the same. Otherwise the log was deleted while the tab was open (for example with `rm -rf ~/.local/state/oops`); open a new tab.
 - `this terminal: not the recorded tty (this: ..., recorded: ...)`: this shell runs on another terminal than the recorded tab it was started from (a tmux pane, or a terminal window opened from a recorded tab) and was not recorded on its own, so `oops` here reads the other tab's log. Such a shell is normally recorded on its own; check that the `oops init` line runs there too and that `OOPS_DISABLE` is not set. With `this: unknown`, `oops doctor` was not run from a terminal (for example an AI coding agent ran it in a recorded tab), so it cannot tell which terminal it is on; run `oops doctor` yourself at the prompt.
 - `log writable: no (log-error: ...)`: writing the log failed; the message after `log-error:` says why (for example a full disk). Fix that and open a new tab.
 - `paused: yes`: recording was paused with `oops pause`. Run `oops resume`.
+- `oops on PATH:` lists every executable `oops` on `PATH` in order, and `(this one)` marks the copy that is running. If an older copy comes first, update or remove it, or move the path of the copy you want ahead of it on `PATH`; `oops --version` shows which version actually runs.
 - `shell: zsh, hooks: missing` while the first line says `recording: yes`: the shell is recorded but its hooks did not load, so commands are not logged. The line was probably typed at the prompt instead of being in the rc file; the recorded shell reads the rc file again and needs the line there. Open a new tab after adding it.
 - `gist: gh not found (needed for --gist: https://cli.github.com)`: `oops --gist` needs the GitHub CLI. Install it from https://cli.github.com and run `gh auth login` once. When `gh` is found, the line shows its version, such as `gist: gh 2.103.3`; it does not check whether `gh` is logged in, so that doctor stays fast and works offline.
 - `clipboard: osc52` when you expected `pbcopy`, `wl-copy`, `xclip` or `xsel`: that tool is not on `PATH` (or `DISPLAY` / `WAYLAND_DISPLAY` is not set). Install it, or set `clipboard:` in the config. Over SSH, `osc52` is expected.

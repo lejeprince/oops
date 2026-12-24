@@ -2,8 +2,9 @@ require_relative "clipboard"
 require_relative "gist"
 
 module Oops
-  # `oops doctor`: one `label: value` line per check (spec 7.8). Best effort:
-  # it never raises, whatever state the environment is in.
+  # `oops doctor`: a `label: value` line per check, plus the multi-line
+  # `oops on PATH` section (spec 7.8). Best effort: it never raises, whatever
+  # state the environment is in.
   module Doctor
     def self.report(env:, config:, sessions_dir:, tty:, which: Clipboard::DEFAULT_WHICH,
                     program: $PROGRAM_NAME)
@@ -111,8 +112,6 @@ module Oops
 
       def existing_path(path)
         File.realpath(path)
-      rescue SystemCallError
-        File.expand_path(path)
       end
 
       def this_one?(path)
@@ -120,8 +119,6 @@ module Oops
         return true if File.expand_path(path) == File.expand_path(program)
 
         File.exist?(program) && existing_path(path) == existing_path(program)
-      rescue StandardError
-        false
       end
 
       def shorten_home(path)
