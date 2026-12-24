@@ -120,6 +120,29 @@ class DoctorTest < Minitest::Test
     assert_includes report(env), "oops on PATH: unknown (boom)\n"
   end
 
+  def test_path_listing_falls_back_when_realpath_fails
+    one = fake_oops(File.join(@dir, "bin1"))
+    singleton = File.singleton_class
+    singleton.alias_method(:__orig_realpath, :realpath)
+    singleton.define_method(:realpath) { |*| raise Errno::EACCES }
+
+    assert_includes report(@env.merge("PATH" => File.dirname(one)), program: one),
+                    "oops on PATH:\n  ~/bin1/oops   (this one)\n"
+  ensure
+    singleton.remove_method(:realpath)
+    singleton.alias_method(:realpath, :__orig_realpath)
+    singleton.remove_method(:__orig_realpath)
+  end
+
+  def test_invalid_program_path_is_not_marked_as_this_one
+    one = fake_oops(File.join(@dir, "bin1"))
+
+    out = report(@env.merge("PATH" => File.dirname(one)), program: "\0")
+
+    assert_includes out, "oops on PATH:\n  ~/bin1/oops\n"
+    refute_includes out, "(this one)"
+  end
+
   def test_reports_recording_paused_and_sizes
     sd = File.join(@dir, "s")
     FileUtils.mkdir_p(sd)
