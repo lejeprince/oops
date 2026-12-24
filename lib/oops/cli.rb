@@ -297,7 +297,9 @@ module Oops
         path = env["OOPS_SESSION"].to_s
         return SessionLog.new(path) if !path.empty? && File.file?(path)
 
-        line, rc = case env["SHELL"].to_s
+        shell = env["__OOPS_SHELL"].to_s
+        shell = env["SHELL"].to_s if shell.empty?
+        line, rc = case shell
                    when /bash\z/ then [%(eval "$(oops init bash)"), "~/.bashrc"]
                    when /fish\z/ then ["oops init fish | source", "~/.config/fish/config.fish"]
                    else [%(eval "$(oops init zsh)"), "~/.zshrc"]

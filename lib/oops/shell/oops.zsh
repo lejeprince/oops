@@ -19,6 +19,8 @@
 if [[ -o interactive && -t 0 && -t 1 && -n "${TTY:-}" && -z "${OOPS_DISABLE:-}" &&
       -z "${ZSH_EXECUTION_STRING:-}" && -z "${ZSH_SCRIPT:-}" ]]; then
   __oops_bin=__OOPS_BIN__
+  # The shell that loaded this snippet; doctor and the hint read it.
+  export __OOPS_SHELL=zsh
   if [[ "${OOPS_TTY:-}" != "$TTY" ]]; then
     # A failed exec ends zsh, so check first; without the binary the shell
     # simply runs unrecorded.

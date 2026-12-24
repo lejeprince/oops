@@ -20,6 +20,8 @@
 if status is-interactive; and test -t 1; and test -t 2; and not set -q OOPS_DISABLE
     and set -g __oops_tty (tty <&2 2>/dev/null)
     set -g __oops_bin __OOPS_BIN__
+    # The shell that loaded this snippet; doctor and the hint read it.
+    set -gx __OOPS_SHELL fish
     if test "$OOPS_TTY" != "$__oops_tty"
         # A failed exec ends fish, so check first; without the binary the
         # shell simply runs unrecorded.

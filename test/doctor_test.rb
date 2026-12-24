@@ -34,6 +34,13 @@ class DoctorTest < Minitest::Test
     assert_includes report(env), "shell: zsh, hooks: missing\n"
   end
 
+  # $SHELL is the login shell; a tab running fish under a zsh login shell
+  # still loads the fish snippet, which exports the shell it loaded under.
+  def test_shell_comes_from_the_snippet_not_the_login_shell
+    env = @env.merge("__OOPS_SHELL" => "fish", "__OOPS_SHELL_VERSION" => "4.1")
+    assert_includes report(env), "shell: fish 4.1, hooks: missing\n"
+  end
+
   def fake_gh(script)
     bin = File.join(@dir, "bin")
     FileUtils.mkdir_p(bin)

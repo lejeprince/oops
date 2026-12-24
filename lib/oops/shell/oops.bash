@@ -23,6 +23,8 @@ if [[ $- == *i* ]] && [ -t 0 ] && [ -t 1 ] && [ -z "${OOPS_DISABLE:-}" ] &&
   [ -z "${BASH_EXECUTION_STRING:-}" ]; then
   __oops_bin=__OOPS_BIN__
   __oops_tty=$(tty 2>/dev/null || :)
+  # The shell that loaded this snippet; doctor and the hint read it.
+  export __OOPS_SHELL=bash
 
   # True when bash was started to run a script (`bash -i script`). bash 4+
   # already has the script in $0 while the rc file runs; bash 3.2 still has

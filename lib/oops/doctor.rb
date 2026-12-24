@@ -77,7 +77,7 @@ module Oops
       end
 
       def shell_line
-        shell = File.basename(env["SHELL"].to_s)
+        shell = loaded_shell
         shell = "unknown" if shell.empty?
         version = shell_version
         hooks = env["__OOPS_SEQ"].to_s.empty? ? "missing" : "installed"
@@ -126,6 +126,13 @@ module Oops
         return path if home.empty? || home == "/"
 
         path.start_with?("#{home}/") ? "~#{path[home.length..]}" : path
+      end
+
+      # The snippet exports the shell that loaded it; $SHELL is only the
+      # login shell, which a tab may not be running (fish under a zsh login).
+      def loaded_shell
+        name = File.basename(env["__OOPS_SHELL"].to_s)
+        name.empty? ? File.basename(env["SHELL"].to_s) : name
       end
 
       # Set by the init snippet: ZSH_VERSION, BASH_VERSION and fish's $version
@@ -177,7 +184,7 @@ module Oops
       end
 
       def warnings
-        env["SHELL"].to_s.end_with?("bash") ? bash_warnings : []
+        loaded_shell.end_with?("bash") ? bash_warnings : []
       rescue StandardError
         []
       end

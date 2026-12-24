@@ -184,6 +184,13 @@ class CLICopyTest < Minitest::Test
     assert_equal [1, "", NOT_RECORDING_FISH], run_cli(env: env)
   end
 
+  # The snippet exports the shell that loaded it; that wins over the login
+  # shell in $SHELL, so a fish tab under a zsh login shell gets the fish line.
+  def test_not_recording_message_prefers_the_loaded_shell_over_the_login_shell
+    env = @env.merge("OOPS_SESSION" => nil, "SHELL" => "/bin/zsh", "__OOPS_SHELL" => "fish")
+    assert_equal [1, "", NOT_RECORDING_FISH], run_cli(env: env)
+  end
+
   def test_copies_last_and_reports
     add("c1", "one\r\n")
     add("c2", "two\r\n")

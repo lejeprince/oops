@@ -21,6 +21,14 @@ class ShellInitTest < Minitest::Test
 
   def test_unknown_shell_raises = assert_raises(ArgumentError) { Oops::ShellInit.snippet("tcsh") }
 
+  # Each snippet exports the name of the shell that loaded it, so doctor and
+  # the not-recording hint can prefer it over the login shell in $SHELL.
+  def test_snippets_export_the_loaded_shell_name
+    assert_includes Oops::ShellInit.snippet("zsh"), "export __OOPS_SHELL=zsh"
+    assert_includes Oops::ShellInit.snippet("bash"), "export __OOPS_SHELL=bash"
+    assert_includes Oops::ShellInit.snippet("fish"), "set -gx __OOPS_SHELL fish"
+  end
+
   def test_snippets_parse
     Dir.mktmpdir do |d|
       File.write("#{d}/z", Oops::ShellInit.snippet("zsh"))
