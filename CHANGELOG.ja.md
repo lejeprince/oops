@@ -6,9 +6,9 @@
 
 - 追加: 設定ファイルの知らないキーが既知のキーに近いとき、サブコマンドの打ち間違いと同じように、そのキーを示すようにしました（`unknown key: clipbord (did you mean clipboard?)`。コピー時の標準エラーと `oops doctor` に表示されます）。近いキーが無いときの警告はこれまでどおりです（[#145](https://github.com/ysb3996-blip/oops/issues/145)）。[@MentalOfCrow](https://github.com/MentalOfCrow) さんによる貢献（[#178](https://github.com/ysb3996-blip/oops/pull/178)）。
 - 修正: クリップボードの道具が無いときや、OSC 52 で端末に書き込めないとき、エラーで `oops --print` を案内するようにしました（[#60](https://github.com/ysb3996-blip/oops/issues/60)）。[@victorhobdev](https://github.com/victorhobdev) さんによる貢献（[#168](https://github.com/ysb3996-blip/oops/pull/168)）。
-- Docs: README の「既知の制限」に、1 行で `;`・`&&`・`||` でつないだコマンドは 1 つのコマンドとして記録されることを書きました（[#7](https://github.com/ysb3996-blip/oops/issues/7)）。
 
 ## 0.10.0 - 2026-12-24
+
 - 追加: `--all-tabs` を付けた `oops pick` と `oops grep` が、開発サーバーのように別のタブでまだ動いているコマンドも探すようになりました。止めずにエラーをコピーできます。終了コードの代わりに `running` と付きます。出力の末尾 256 KB を約 1 秒ごとに保存します。`oops`・`N`・`-n`・`err` は、これまでどおり動いているコマンドを飛ばします。更新前から開いているタブは、開き直す必要があります（[#175](https://github.com/ysb3996-blip/oops/issues/175)）。[@isizono](https://github.com/isizono) さんの提案（[#158](https://github.com/ysb3996-blip/oops/discussions/158)）。
 - 追加: `oops --json`: 各項目に `running` を足しました。まだ終わっていないコマンドは `true` で、`exit` と `ended_at` は `null` です（[#175](https://github.com/ysb3996-blip/oops/issues/175)）。
 - 追加: `oops doctor` が `oops --gist` を使えるかどうかを表示するようにしました（`gist: gh 2.103.3`、または `gist: gh not found (needed for --gist: https://cli.github.com)`）。GitHub に接続することになるため、`gh` がログイン済みかどうかは確かめません（[#87](https://github.com/ysb3996-blip/oops/issues/87)）。[@MentalOfCrow](https://github.com/MentalOfCrow) さんによる貢献（[#179](https://github.com/ysb3996-blip/oops/pull/179)）。

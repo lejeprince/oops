@@ -425,7 +425,7 @@ Masking is pattern based, so it is a safety net, not a guarantee: a secret in a 
 ## Known limitations
 
 - Each recorded tab keeps one Ruby process alive (about 17 MB).
-- Commands chained on one line with `;`, `&&` or `||` are recorded as a single command, and its exit code is the last one's. So in `false; oops err`, the `false` is part of the same entry and `oops err` cannot see it on its own.
+- Commands chained on one line with `;`, `&&` or `||` are recorded as a single command, and its exit code is that of the last one that ran. So in `false; oops err`, the `false` is part of the same entry and `oops err` cannot see it on its own.
 - `sudo -s` or `su` that drops the environment starts a second, nested recording, so those commands are logged twice.
 - Without `--all-tabs`, only the current tab is searched. Commands of other and closed tabs are available with [`--all-tabs`](#--all-tabs) until their logs are deleted (`retention_days`, the 50 MB cap, or `oops clear`).
 - Via OSC 52 (SSH, or no clipboard tool), terminals limit how much can be sent at once. oops truncates to roughly 100 KB and warns. OSC 52 is a one-way escape sequence, so oops cannot tell whether the terminal accepted the copy; some terminals ignore it or ask first, and tmux needs `set -g set-clipboard on`. Use `oops --print` to write the text to stdout if copying fails.
