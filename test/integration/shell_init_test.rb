@@ -21,9 +21,9 @@ class ShellInitIntegrationTest < Minitest::Test
              # Debian/Ubuntu's /etc/zsh/zshrc runs compinit unless this is set; on CI runners
              # (group-writable dirs on fpath) it stops at an "insecure directories" prompt.
              "skip_global_compinit" => "1" }
-    %w[OOPS_TTY OOPS_SESSION OOPS_DISABLE __OOPS_SEQ __OOPS_PID __OOPS_SHELL_VERSION ZDOTDIR PROMPT_COMMAND BASH_ENV ENV
-       HISTCONTROL HISTFILE __OOPS_GHOSTTY XDG_DATA_DIRS XDG_DATA_HOME GHOSTTY_BASH_INJECT GHOSTTY_RESOURCES_DIR
-       GHOSTTY_SHELL_INTEGRATION_XDG_DIR].each { |name| @env[name] = nil }
+    %w[OOPS_TTY OOPS_SESSION OOPS_DISABLE __OOPS_SEQ __OOPS_PID __OOPS_SHELL __OOPS_SHELL_VERSION ZDOTDIR
+       PROMPT_COMMAND BASH_ENV ENV HISTCONTROL HISTFILE __OOPS_GHOSTTY XDG_DATA_DIRS XDG_DATA_HOME
+       GHOSTTY_BASH_INJECT GHOSTTY_RESOURCES_DIR GHOSTTY_SHELL_INTEGRATION_XDG_DIR].each { |name| @env[name] = nil }
     @prompts = 0
   end
 
@@ -143,11 +143,12 @@ class ShellInitIntegrationTest < Minitest::Test
     check_command_counts("bash")
   end
 
-  # oops doctor runs as a child process, so it sees the shell's version only
-  # through the variable the snippet exports.
+  # oops doctor runs as a child process, so it sees the shell's version and
+  # name only through the variables the snippet exports. The login shell in
+  # $SHELL is deliberately a different one.
   def check_doctor_shell_version(shell, version_script)
     version = IO.popen([shell, "-c", version_script], &:read).strip
-    @env["SHELL"] = "/bin/#{shell}"
+    @env["SHELL"] = "/bin/#{shell == 'zsh' ? 'bash' : 'zsh'}"
     spawn_shell(shell, "-i")
     assert_equal 0, run_line("'#{EXE}' doctor > '#{@home}/doctor.txt'")
     assert_includes File.read("#{@home}/doctor.txt"), "shell: #{shell} #{version}, hooks: installed\n"

@@ -225,6 +225,16 @@ class DoctorTest < Minitest::Test
     refute_includes bash_report("trap 'x' DEBUG\nPROMPT_COMMAND='y'\n"), "warning"
   end
 
+  def test_bash_warnings_follow_the_loaded_shell_not_the_login_shell
+    File.write(File.join(@dir, ".bashrc"), "#{INIT}trap 'x' DEBUG\n")
+
+    out = report(@env.merge("SHELL" => "/bin/zsh", "__OOPS_SHELL" => "bash"))
+    assert_includes out, "DEBUG trap"
+
+    out = report(@env.merge("SHELL" => "/bin/bash", "__OOPS_SHELL" => "fish"))
+    refute_includes out, "warning"
+  end
+
   def test_debug_trap_resets_listings_and_comments_are_not_warned_about
     rc = "#{INIT}trap - DEBUG\ntrap -p DEBUG\ntrap -l\ntrap 'cleanup' EXIT # not DEBUG\n# trap x DEBUG\n"
     refute_includes bash_report(rc), "warning"
