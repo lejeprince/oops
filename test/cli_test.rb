@@ -501,6 +501,18 @@ class CLICopyTest < Minitest::Test
     assert_equal [0, "```\n$ echo $T\n[secret]\n```\n", "oops: 1 secret masked\n"], run_cli("-p")
   end
 
+  def test_github_collapse_lines_from_config_reaches_the_formatter
+    add("c1", "1\r\n2\r\n3\r\n4\r\n5\r\n")
+    write_config("github_collapse_lines: 3\n")
+    with_detect(->(*, **) { flunk "clipboard must not be used with --print" }) do
+      status, out, err = run_cli("--github", "-p")
+      assert_equal 0, status
+      assert_empty err
+      assert_includes out, "<details>"
+      assert_includes out, "5 lines</summary>"
+    end
+  end
+
   def test_json_writes_records_to_stdout_without_touching_clipboard
     add("c1", "one\r\n")
     add("oops", "copied\r\n")

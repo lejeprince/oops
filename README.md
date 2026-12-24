@@ -169,7 +169,7 @@ Failures:
 
 ### `--github`
 
-Output of 30 lines or fewer becomes a `console` block, which GitHub highlights as a shell session:
+Output of 30 lines or fewer becomes a `console` block, which GitHub highlights as a shell session. The default is 30 lines; `github_collapse_lines` in the [config](#configuration) changes the limit (`0` always folds, `false` never folds):
 
 ````
 ```console
