@@ -5,6 +5,7 @@ English | [日本語](CHANGELOG.ja.md)
 ## Unreleased
 
 - Added: an unknown key in the config that is close to a known one now names it, as a mistyped subcommand does: `unknown key: clipbord (did you mean clipboard?)`, on stderr when copying and in `oops doctor`. When nothing is close, the warning is unchanged ([#145](https://github.com/ysb3996-blip/oops/issues/145)). Contributed by [@MentalOfCrow](https://github.com/MentalOfCrow) in [#178](https://github.com/ysb3996-blip/oops/pull/178).
+- Docs: the README has an Uninstall section covering the rc/plugin line, the gem or formula, the logs and config, and the Claude Code plugin ([#148](https://github.com/ysb3996-blip/oops/issues/148)).
 - Fixed: when there is no clipboard tool, or OSC 52 cannot write to the terminal, the error now suggests `oops --print` ([#60](https://github.com/ysb3996-blip/oops/issues/60)). Contributed by [@victorhobdev](https://github.com/victorhobdev) in [#168](https://github.com/ysb3996-blip/oops/pull/168).
 
 ## 0.10.0 - 2026-12-24

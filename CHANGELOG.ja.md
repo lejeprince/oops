@@ -5,6 +5,7 @@
 ## Unreleased
 
 - 追加: 設定ファイルの知らないキーが既知のキーに近いとき、サブコマンドの打ち間違いと同じように、そのキーを示すようにしました（`unknown key: clipbord (did you mean clipboard?)`。コピー時の標準エラーと `oops doctor` に表示されます）。近いキーが無いときの警告はこれまでどおりです（[#145](https://github.com/ysb3996-blip/oops/issues/145)）。[@MentalOfCrow](https://github.com/MentalOfCrow) さんによる貢献（[#178](https://github.com/ysb3996-blip/oops/pull/178)）。
+- Docs: README にアンインストールの節を足しました。rc やプラグインの行、gem や formula、ログと設定、Claude Code プラグインの外し方を書いています（[#148](https://github.com/ysb3996-blip/oops/issues/148)）。
 - 修正: クリップボードの道具が無いときや、OSC 52 で端末に書き込めないとき、エラーで `oops --print` を案内するようにしました（[#60](https://github.com/ysb3996-blip/oops/issues/60)）。[@victorhobdev](https://github.com/victorhobdev) さんによる貢献（[#168](https://github.com/ysb3996-blip/oops/pull/168)）。
 
 ## 0.10.0 - 2026-12-24

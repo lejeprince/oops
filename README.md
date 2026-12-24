@@ -110,6 +110,22 @@ If something looks wrong, run `oops doctor`. It reports whether this tab is reco
 
 To turn oops off for one shell, start it with `OOPS_DISABLE=1` (for example `OOPS_DISABLE=1 zsh`). The snippet then does nothing.
 
+## Uninstall
+
+Remove oops in this order. Removing the gem first leaves the shell line behind, and the shell then prints a `command not found` error at every start.
+
+1. Take oops out of your shell:
+   - rc line: delete the `eval "$(oops init zsh)"` / `eval "$(oops init bash)"` line from `~/.zshrc` / `~/.bashrc`, or the `oops init fish | source` line from `~/.config/fish/config.fish`.
+   - antidote: delete the `ysb3996-blip/oops` line from `~/.zsh_plugins.txt`, then run `antidote purge ysb3996-blip/oops`.
+   - zinit: delete the `zinit light ysb3996-blip/oops` line from `~/.zshrc`, then run `zinit delete ysb3996-blip/oops`.
+   - Oh My Zsh: take `oops` out of `plugins=(...)` in `~/.zshrc` and delete the clone: `rm -rf "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/oops"`.
+   - cloned by hand: delete the `source ~/.oops/oops.plugin.zsh` line from `~/.zshrc` and remove the clone with `rm -rf ~/.oops`.
+   - fisher: `fisher remove ysb3996-blip/oops`.
+2. Remove oops itself: `gem uninstall oops-cli` (once per Ruby you installed it into) or `brew uninstall oops`. A zsh plugin install runs oops from its clone, so step 1 already removed it; a fisher install still needs the gem or the formula gone.
+3. Delete the logs and the config: [Privacy and security](#privacy-and-security) has the `rm -rf` line for the logs; delete the config directory `${XDG_CONFIG_HOME:-~/.config}/oops` the same way if you want it gone too.
+4. If you installed the Claude Code plugin, remove it with `/plugin uninstall oops`.
+5. Open a new tab. Tabs that are already open keep running the recorder they started with until they are closed.
+
 ## Usage
 
 | Command | What it does |

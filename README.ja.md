@@ -110,6 +110,22 @@ oops init fish | source
 
 1 つのシェルだけ oops を無効にするには、`OOPS_DISABLE=1`（例: `OOPS_DISABLE=1 zsh`）を付けて起動します。スニペットは何もしなくなります。
 
+## アンインストール
+
+次の順で外します。先に gem を外すとシェルの行が残り、シェルの起動のたびに `command not found` のエラーが出ます。
+
+1. シェルから外します:
+   - rc の行: `~/.zshrc` / `~/.bashrc` から `eval "$(oops init zsh)"` / `eval "$(oops init bash)"` の行を、`~/.config/fish/config.fish` から `oops init fish | source` の行を消します。
+   - antidote: `~/.zsh_plugins.txt` から `ysb3996-blip/oops` の行を消し、`antidote purge ysb3996-blip/oops` を実行します。
+   - zinit: `~/.zshrc` から `zinit light ysb3996-blip/oops` の行を消し、`zinit delete ysb3996-blip/oops` を実行します。
+   - Oh My Zsh: `~/.zshrc` の `plugins=(...)` から `oops` を外し、clone を消します（`rm -rf "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/oops"`）。
+   - 手動で clone した場合: `~/.zshrc` から `source ~/.oops/oops.plugin.zsh` の行を消し、`rm -rf ~/.oops` で clone を消します。
+   - fisher: `fisher remove ysb3996-blip/oops` を実行します。
+2. oops 本体を外します: `gem uninstall oops-cli`（入れた Ruby ごとに 1 回ずつ）、または `brew uninstall oops`。zsh プラグインは clone から oops を動かすため、手順 1 で本体も消えています。fisher の場合は gem か formula も外す必要があります。
+3. ログと設定を消します: ログの `rm -rf` の行は[プライバシーとセキュリティ](#プライバシーとセキュリティ)にあります。設定ディレクトリ `${XDG_CONFIG_HOME:-~/.config}/oops` も、消したい場合は同じように消します。
+4. Claude Code プラグインを入れた場合は、`/plugin uninstall oops` で外します。
+5. 新しいタブを開きます。すでに開いているタブは、閉じるまで起動時のレコーダーを動かし続けます。
+
 ## 使い方
 
 | コマンド | 内容 |
