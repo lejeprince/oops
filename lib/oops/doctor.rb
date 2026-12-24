@@ -5,25 +5,29 @@ module Oops
   # `oops doctor`: one `label: value` line per check (spec 7.8). Best effort:
   # it never raises, whatever state the environment is in.
   module Doctor
-    def self.report(env:, config:, sessions_dir:, tty:, which: Clipboard::DEFAULT_WHICH)
-      Report.new(env: env, config: config, sessions_dir: sessions_dir, tty: tty, which: which).to_s
+    def self.report(env:, config:, sessions_dir:, tty:, which: Clipboard::DEFAULT_WHICH,
+                    program: $PROGRAM_NAME)
+      Report.new(env: env, config: config, sessions_dir: sessions_dir, tty: tty, which: which,
+                 program: program).to_s
     end
 
     # One run of the checks. It holds what every check reads, so the checks
     # take only their own arguments.
     class Report
-      def initialize(env:, config:, sessions_dir:, tty:, which:)
+      def initialize(env:, config:, sessions_dir:, tty:, which:, program:)
         @env = env
         @config = config
         @sessions_dir = sessions_dir
         @tty = tty
         @which = which
+        @program = program
       end
 
       def to_s
         lines = []
         lines.concat(recording_lines)
         lines << shell_line
+        lines.concat(path_lines)
         lines << clipboard_line
         lines << gist_line
         lines << "config: #{config_line}"
@@ -35,7 +39,7 @@ module Oops
 
       private
 
-      attr_reader :env, :config, :sessions_dir, :tty, :which
+      attr_reader :env, :config, :sessions_dir, :tty, :which, :program
 
       def recording_lines
         session = env["OOPS_SESSION"].to_s
@@ -77,6 +81,54 @@ module Oops
         version = shell_version
         hooks = env["__OOPS_SEQ"].to_s.empty? ? "missing" : "installed"
         "shell: #{[shell, version].compact.join(' ')}, hooks: #{hooks}"
+      end
+
+      # Every executable `oops` on PATH in order, each file once; the one
+      # running is marked. Paths only: running each one would start Ruby
+      # every time.
+      def path_lines
+        found = oops_on_path
+        return ["oops on PATH: none found"] if found.empty?
+
+        ["oops on PATH:", *found.map { |p| "  #{shorten_home(p)}#{'   (this one)' if this_one?(p)}" }]
+      rescue StandardError => e
+        ["oops on PATH: unknown (#{e.message})"]
+      end
+
+      def oops_on_path
+        seen = {}
+        env["PATH"].to_s.split(File::PATH_SEPARATOR).filter_map do |dir|
+          candidate = File.join(dir.empty? ? "." : dir, "oops")
+          next unless File.file?(candidate) && File.executable?(candidate)
+
+          key = existing_path(candidate)
+          next if seen[key]
+
+          seen[key] = true
+          candidate
+        end
+      end
+
+      def existing_path(path)
+        File.realpath(path)
+      rescue SystemCallError
+        File.expand_path(path)
+      end
+
+      def this_one?(path)
+        return false if program.to_s.empty? || program == "-"
+        return true if File.expand_path(path) == File.expand_path(program)
+
+        File.exist?(program) && existing_path(path) == existing_path(program)
+      rescue StandardError
+        false
+      end
+
+      def shorten_home(path)
+        home = env["HOME"].to_s.empty? ? Dir.home : env["HOME"]
+        return path if home.empty? || home == "/"
+
+        path.start_with?("#{home}/") ? "~#{path[home.length..]}" : path
       end
 
       # Set by the init snippet: ZSH_VERSION, BASH_VERSION and fish's $version

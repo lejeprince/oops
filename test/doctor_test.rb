@@ -12,9 +12,10 @@ class DoctorTest < Minitest::Test
     FileUtils.remove_entry(@dir)
   end
 
-  def report(env = @env, config: Oops::Config.new(File.join(@dir, "none.yml")), tty: "/dev/ttys001")
+  def report(env = @env, config: Oops::Config.new(File.join(@dir, "none.yml")), tty: "/dev/ttys001",
+             program: $PROGRAM_NAME)
     Oops::Doctor.report(env: env, config: config, sessions_dir: File.join(@dir, "s"), tty: tty,
-                        which: ->(c) { c == "pbcopy" })
+                        which: ->(c) { c == "pbcopy" }, program: program)
   end
 
   def test_reports_not_recording_when_env_missing
@@ -66,6 +67,32 @@ class DoctorTest < Minitest::Test
     env = fake_gh("exit 0")
     File.write(File.join(@dir, "bin", "gh"), "#!#{interpreter}\n")
     assert_match(/^gist: unknown \(gh: Permission denied.*\)$/, report(env))
+  end
+
+  def fake_oops(dir)
+    FileUtils.mkdir_p(dir)
+    path = File.join(dir, "oops")
+    File.write(path, "#!/bin/sh\n")
+    File.chmod(0o755, path)
+    path
+  end
+
+  def test_lists_every_oops_on_path_once_and_marks_this_one
+    one = fake_oops(File.join(@dir, "bin1"))
+    two = fake_oops(File.join(@dir, "bin2"))
+    not_executable = File.join(@dir, "bin3")
+    FileUtils.mkdir_p(not_executable)
+    File.write(File.join(not_executable, "oops"), "#!/bin/sh\n")
+    env = @env.merge("PATH" => [File.dirname(one), File.dirname(two), not_executable, File.dirname(one)].join(File::PATH_SEPARATOR))
+
+    out = report(env, program: one)
+
+    assert_includes out, "oops on PATH:\n  ~/bin1/oops   (this one)\n  ~/bin2/oops\n"
+    refute_includes out, "~/bin3/oops"
+  end
+
+  def test_reports_no_oops_on_path_when_there_is_none
+    assert_includes report(@env.merge("PATH" => @dir)), "oops on PATH: none found\n"
   end
 
   def test_reports_recording_paused_and_sizes
