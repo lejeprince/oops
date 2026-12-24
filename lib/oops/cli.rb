@@ -203,7 +203,9 @@ module Oops
         if target.pick
           records = pick(records, config: config, home: home, show_secrets: options[:show_secrets], tabs: all_tabs)
         end
-        formatter = Formatter.new(config: config, home: home, **options.except(:print, :json, :gist, :all_tabs))
+        formatter = Formatter.new(config: config, home: home,
+                                  github_collapse_lines: config.github_collapse_lines,
+                                  **options.except(:print, :json, :gist, :all_tabs))
         if options[:json]
           stdout.write formatter.json(records)
           return 0

@@ -392,6 +392,7 @@ secrets:            # extra regular expressions to mask
   - "sk_live_[A-Za-z0-9]+"
 clipboard: auto     # auto | pbcopy | wl-copy | xclip | xsel | clip.exe | osc52 | any command (reads stdin)
 retention_days: 7   # delete commands older than this many days; false keeps them
+github_collapse_lines: 30  # with --github, fold outputs longer than this many lines; 0 always folds, false never folds
 ```
 
 - Replacements and masking are applied at the moment you copy; the recorded log stays untouched, so a config change also affects earlier commands.
@@ -399,6 +400,7 @@ retention_days: 7   # delete commands older than this many days; false keeps the
 - Unknown keys produce a warning and are ignored. A broken YAML file produces a warning and oops carries on without a config.
 - With `clipboard: auto`, oops tries `pbcopy` on macOS, `clip.exe` on WSL, `wl-copy` on Wayland, `xclip` or `xsel` on X11, and falls back to the OSC 52 terminal escape sequence (also used over SSH). `oops doctor` shows which one it picked. Use `oops --print` to write the text to stdout if copying fails.
 - `retention_days` (default 7) counts from the last time a closed tab wrote its log. Old logs are deleted when a tab starts recording. A tab that stays open also drops commands older than that from its own log when a command finishes (at most once an hour), so a tab that runs nothing keeps them until its next command. With `false`, logs stay until the 50 MB limit removes them.
+- `github_collapse_lines` (default 30) sets when `--github` folds an output into a `<details>` block: outputs with more lines than this are folded. With `0`, every output that has lines is folded; with `false`, none is.
 - A custom `clipboard:` command runs in its own process group with a 5 second timeout, so it must not read from or configure the terminal (no password prompts, no `stty`); Ctrl-C during a copy does not reach it.
 
 Built-in masking covers AWS access keys, GitHub, GitLab, Slack, npm, OpenAI/Anthropic (`sk-...`), Stripe and Google API tokens, Slack webhook URLs, JWTs, `Authorization` header values, private key blocks (also when the END line is missing), values assigned to names containing `key`, `token`, `secret`, `password`, `passwd` or `pwd`, passwords given as `--password <value>`, `curl -u user:pass`, `mysql -p<value>` or `docker login -p <value>`, email addresses, credentials inside URLs, and public IPv4 addresses (loopback and private ranges are left alone). It is applied to the command line as well as the output.

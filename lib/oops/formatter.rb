@@ -21,13 +21,14 @@ module Oops
     ISO_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S%:z".freeze
 
     def initialize(config:, home: Dir.home, show_secrets: false, github: false, time: false,
-                   output_only: false)
+                   output_only: false, github_collapse_lines: GITHUB_COLLAPSE_LINES)
       @config = config
       @home = home.to_s
       @show_secrets = show_secrets
       @github = github
       @time = time
       @output_only = output_only
+      @github_collapse_lines = github_collapse_lines == false ? nil : github_collapse_lines
       @masked = 0
     end
 
@@ -140,7 +141,8 @@ module Oops
 
     def github_block(block)
       fence = fenced(block[:content], "console")
-      return fence if block[:count] <= GITHUB_COLLAPSE_LINES
+      limit = @github_collapse_lines
+      return fence if limit.nil? || block[:count] <= limit
 
       parts = []
       parts << block[:state] if block[:state]

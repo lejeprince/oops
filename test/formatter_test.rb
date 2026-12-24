@@ -192,6 +192,21 @@ class FormatterTest < Minitest::Test
     assert t.end_with?("```\n\n</details>\n")
   end
 
+  def test_github_collapse_lines_configures_the_limit
+    out = "#{(1..6).map { 'l' }.join("\n")}\n"
+    r = rec(cmd: "ls", out: out, exit: 1)
+    refute_includes fmt(github: true, github_collapse_lines: 6).format([r]).text, "<details>"
+    assert_includes fmt(github: true, github_collapse_lines: 5).format([r]).text, "<details>"
+  end
+
+  def test_github_collapse_lines_zero_always_folds_and_false_never
+    long = "#{(1..31).map { 'l' }.join("\n")}\n"
+    refute_includes fmt(github: true, github_collapse_lines: false).format([rec(cmd: "ls", out: long)]).text,
+                    "<details>"
+    assert_includes fmt(github: true, github_collapse_lines: 0).format([rec(cmd: "ls", out: "a\n")]).text,
+                    "<details>"
+  end
+
   def test_invalid_utf8_scrubbed
     assert_includes fmt.format([rec(cmd: "x", out: "a\xffb\n")]).text, "a�b"
   end

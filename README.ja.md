@@ -392,6 +392,7 @@ secrets:            # マスクする追加の正規表現
   - "sk_live_[A-Za-z0-9]+"
 clipboard: auto     # auto | pbcopy | wl-copy | xclip | xsel | clip.exe | osc52 | 任意のコマンド（標準入力から読む）
 retention_days: 7   # この日数より古いコマンドを削除する。false なら残す
+github_collapse_lines: 30  # --github のときにこの行数より長い出力を折りたたむ。0 なら常時、false なら折りたたまない
 ```
 
 - 置換とマスクはコピーする瞬間に適用されます。記録済みのログは変更されないため、設定を変えると以前のコマンドにも反映されます。
@@ -399,6 +400,7 @@ retention_days: 7   # この日数より古いコマンドを削除する。fals
 - 未知のキーは警告されて無視されます。YAML が壊れている場合も警告が出て、設定なしで続行します。
 - `clipboard: auto` のとき、oops は macOS では `pbcopy`、WSL では `clip.exe`、Wayland では `wl-copy`、X11 では `xclip` か `xsel` を試し、だめなら OSC 52 端末エスケープシーケンスにフォールバックします（SSH 越しでもこれが使われます）。どれを選んだかは `oops doctor` で確認できます。コピーできない場合は、`oops --print` で標準出力に出力できます。
 - `retention_days`（標準は 7）は、閉じたタブがログに最後に書き込んだ時点から数えます。古いログは、タブが記録を始めるときに削除されます。開いたままのタブも、コマンドが終わったときに、自分のログからこの日数より古いコマンドを落とします（1 時間に 1 回まで）。何も実行していないタブでは、次のコマンドまで残ります。`false` にすると、ログは 50 MB の上限で削除されるまで残ります。
+- `github_collapse_lines`（標準は 30）は、`--github` が出力を `<details>` に折りたたむ行数を決めます。これより多い行数の出力が折りたたまれます。`0` の場合は行のある出力はすべて折りたたまれ、`false` の場合はどれも折りたたまれません。
 - 自分で指定した `clipboard:` のコマンドは、独自のプロセスグループで 5 秒のタイムアウト付きで実行されます。そのため端末の読み取りや設定（パスワード入力、`stty` など）はできません。コピー中の Ctrl-C もそのコマンドには届きません。
 
 組み込みのマスク対象: AWS アクセスキー、GitHub / GitLab / Slack / npm / OpenAI・Anthropic（`sk-...`）/ Stripe / Google の API トークン、Slack の webhook URL、JWT、`Authorization` ヘッダーの値、秘密鍵ブロック（END 行がなくても）、`key`・`token`・`secret`・`password`・`passwd`・`pwd` を含む名前に代入された値、`--password <値>`・`curl -u user:pass`・`mysql -p<値>`・`docker login -p <値>` で渡されたパスワード、メールアドレス、URL 中の認証情報、公開 IPv4 アドレス（ループバックとプライベート範囲は対象外）。出力だけでなくコマンドラインにも適用されます。

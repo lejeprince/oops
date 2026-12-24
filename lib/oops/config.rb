@@ -3,10 +3,11 @@ require_relative "paths"
 module Oops
   # User configuration loaded from a YAML file; problems become warnings.
   class Config
-    KNOWN_KEYS = %w[replace secrets clipboard retention_days].freeze
+    KNOWN_KEYS = %w[replace secrets clipboard retention_days github_collapse_lines].freeze
     DEFAULT_RETENTION_DAYS = 7
+    DEFAULT_GITHUB_COLLAPSE_LINES = 30
 
-    attr_reader :replace, :secrets, :clipboard, :retention_days, :warnings
+    attr_reader :replace, :secrets, :clipboard, :retention_days, :github_collapse_lines, :warnings
 
     def self.load(path = nil, env: ENV)
       new(path || Paths.config_file(env: env))
@@ -17,6 +18,7 @@ module Oops
       @secrets = []
       @clipboard = "auto"
       @retention_days = DEFAULT_RETENTION_DAYS
+      @github_collapse_lines = DEFAULT_GITHUB_COLLAPSE_LINES
       @warnings = []
       read(path)
     end
@@ -44,6 +46,7 @@ module Oops
       apply_secrets(data["secrets"]) if data.key?("secrets")
       apply_clipboard(data["clipboard"]) if data.key?("clipboard")
       apply_retention_days(data["retention_days"]) if data.key?("retention_days")
+      apply_github_collapse_lines(data["github_collapse_lines"]) if data.key?("github_collapse_lines")
     end
 
     def unknown_key(key)
@@ -66,6 +69,15 @@ module Oops
 
       @warnings << "retention_days must be a whole number of days (at least 1) or false; " \
                    "using #{DEFAULT_RETENTION_DAYS}"
+    end
+
+    # false never folds; 0 folds any output that has lines.
+    def apply_github_collapse_lines(value)
+      return @github_collapse_lines = nil if value == false
+      return @github_collapse_lines = value if value.is_a?(Integer) && value >= 0
+
+      @warnings << "github_collapse_lines must be a whole number (at least 0) or false; " \
+                   "using #{DEFAULT_GITHUB_COLLAPSE_LINES}"
     end
 
     def apply_replace(value)

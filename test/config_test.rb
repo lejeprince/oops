@@ -7,6 +7,7 @@ class ConfigTest < Minitest::Test
     assert_equal [], c.secrets
     assert_equal "auto", c.clipboard
     assert_equal 7, c.retention_days
+    assert_equal 30, c.github_collapse_lines
     assert_equal [], c.warnings
   end
 
@@ -189,6 +190,31 @@ class PathsTest < Minitest::Test
         c = Oops::Config.new(path)
         assert_equal 7, c.retention_days, yaml
         assert_equal ["retention_days must be a whole number of days (at least 1) or false; using 7"],
+                     c.warnings, yaml
+      end
+    end
+  end
+
+  def test_github_collapse_lines
+    Dir.mktmpdir do |d|
+      path = File.join(d, "c.yml")
+      { "30" => 30, "0" => 0, "5" => 5, "false" => nil }.each do |yaml, want|
+        File.write(path, "github_collapse_lines: #{yaml}\n")
+        c = Oops::Config.new(path)
+        want.nil? ? assert_nil(c.github_collapse_lines, yaml) : assert_equal(want, c.github_collapse_lines, yaml)
+        assert_equal [], c.warnings, yaml
+      end
+    end
+  end
+
+  def test_invalid_github_collapse_lines_warns_and_keeps_the_default
+    Dir.mktmpdir do |d|
+      path = File.join(d, "c.yml")
+      %w[-1 1.5 always true].each do |yaml|
+        File.write(path, "github_collapse_lines: #{yaml}\n")
+        c = Oops::Config.new(path)
+        assert_equal 30, c.github_collapse_lines, yaml
+        assert_equal ["github_collapse_lines must be a whole number (at least 0) or false; using 30"],
                      c.warnings, yaml
       end
     end
