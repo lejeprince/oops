@@ -95,6 +95,31 @@ class DoctorTest < Minitest::Test
     assert_includes report(@env.merge("PATH" => @dir)), "oops on PATH: none found\n"
   end
 
+  def test_no_oops_on_path_entry_is_marked_when_the_program_is_unknown
+    one = fake_oops(File.join(@dir, "bin1"))
+    env = @env.merge("PATH" => File.dirname(one))
+
+    out = report(env, program: "")
+
+    assert_includes out, "oops on PATH:\n  ~/bin1/oops\n"
+    refute_includes out, "(this one)"
+    refute_includes report(env, program: "-"), "(this one)"
+  end
+
+  # Best effort like the other lines: a PATH that cannot even be read is
+  # reported, not raised.
+  def test_path_listing_failure_is_reported_not_raised
+    values = @env
+    env = Object.new
+    env.define_singleton_method(:[]) do |key|
+      raise "boom" if key == "PATH"
+
+      values[key]
+    end
+
+    assert_includes report(env), "oops on PATH: unknown (boom)\n"
+  end
+
   def test_reports_recording_paused_and_sizes
     sd = File.join(@dir, "s")
     FileUtils.mkdir_p(sd)
